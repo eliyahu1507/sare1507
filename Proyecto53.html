@@ -578,15 +578,15 @@ function drawHeader(c,t){
   const inA=easeOut(t/0.45);
   const k=intro?0:easeOut((t-big)/mv);
   const alpha=inA*(intro?1-clamp((t-big)/0.5):1);if(alpha<=0)return;
-  const s0=0.9*(0.8+0.2*inA),s1=0.42,s=s0+(s1-s0)*k;
-  const top0=decoOn('picado')?118:decoOn('greca')?118:40;
-  const hw=headerWidth(c),mR=46,y1=top0;
+  const s0=0.9*(0.8+0.2*inA),s1=0.378,s=s0+(s1-s0)*k;
+  const top0=decoOn('picado')?118:decoOn('greca')?100:40;
+  const hw=headerWidth(c),mR=decoOn('greca')?22:46,mL=decoOn('greca')?22:46,y1=top0;
   const x=W/2+((W-mR-hw*s1/2)-W/2)*k,y=560+(y1-560)*k;
   c.save();c.globalAlpha=alpha;c.translate(x,y);c.scale(s,s);headerBlock(c);c.restore();
   /* date: centered under the big block, then tucked under the small block at the right */
   /* date: centered under the big block, then moves to the top-left corner */
-  const fs=64+(44-64)*k,bigBottom=560+(430+120)*s0+22,dy=bigBottom+((top0+8)-bigBottom)*k;
-  drawDate(c,k,46,dy,fs,alpha,W-mR-hw*s1-46-24);
+  const fs=64+((decoOn('greca')?40:44)-64)*k,bigBottom=560+(430+120)*s0+22,dy=bigBottom+((top0+8)-bigBottom)*k;
+  drawDate(c,k,mL,dy,fs,alpha,W-mR-hw*s1-mL-24);
 }
 /* split into two lines of similar width */
 function wrap2(c,text,maxW){const w=text.split(' ');if(w.length<2)return[text];let best=null,bm=1e9;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),m=Math.max(c.measureText(a).width,c.measureText(b).width);if(m<bm){bm=m;best=[a,b]}}return best}
@@ -628,7 +628,7 @@ function drawExercise(c,t){
   }
   c.restore();
 }
-const lift=()=>decoOn('altar')?150:decoOn('escenario')?130:0;
+const lift=()=>decoOn('altar')?150:decoOn('escenario')?60:0;
 /* caption strip under the mural that holds the verse (only when the verse and the scenery are both on) */
 const plaqueH=()=>cultOn()&&prefs.verse!=='0'&&decoOn('escenario')?140:0;
 function drawFooter(c,t){
@@ -1030,6 +1030,8 @@ function sceneSprite(){
     water(330);
     [[60,330,110,62],[190,330,90,52],[980,330,120,66]].forEach(([x,b,h,r])=>canopy(x,b,h,r,EARTH.selva));
   }
+  /* soft fade on the left and right edges, since the mural no longer spans the full width */
+  g.globalCompositeOperation='destination-in';const fm=g.createLinearGradient(0,0,W,0);fm.addColorStop(0,'rgba(0,0,0,0)');fm.addColorStop(0.08,'#000');fm.addColorStop(0.92,'#000');fm.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=fm;g.fillRect(0,0,W,B);g.globalCompositeOperation='source-over';
   sCache[k]=f;return f;
 }
 function mixHex(a,b,t){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));const A=p(a),Bc=p(b);return '#'+A.map((v,i)=>Math.round(v+(Bc[i]-v)*t).toString(16).padStart(2,'0')).join('')}
@@ -1147,7 +1149,7 @@ function drawWinter(c,t){
     [[0,H,-0.9],[W,H,-2.25],[0,GRECA_H+40,0.6],[W,GRECA_H+40,2.55]].forEach(([x,y,a],k)=>frostCrystal(c,x,y,120+18*Math.sin(te*0.5+k),a,3));
     c.restore();
   }
-  if(decoOn('escenario')){const ph=plaqueH();c.globalAlpha=0.95;c.drawImage(sceneSprite(),0,H-SCENE_H-ph);c.globalAlpha=1;
+  if(decoOn('escenario')){const ph=plaqueH();c.globalAlpha=0.95;const ms=0.7;c.drawImage(sceneSprite(),(W-W*ms)/2,H-SCENE_H*ms-ph,W*ms,SCENE_H*ms);c.globalAlpha=1;
     if(ph){const gr=c.createLinearGradient(0,H-ph,0,H);gr.addColorStop(0,'#0b1a24');gr.addColorStop(1,'#05090e');c.fillStyle=gr;c.fillRect(0,H-ph,W,ph);
       c.fillStyle=cult().line;c.fillRect(0,H-ph,W,4);c.fillStyle='rgba(255,255,255,.08)';c.fillRect(0,H-ph+6,W,1)}}
   if((decoOn('nieve')||decoOn('escarcha'))&&Math.abs(t-m)<0.45){c.save();c.globalCompositeOperation='lighter';c.fillStyle=`rgba(200,235,255,${0.22*(1-Math.abs(t-m)/0.45)})`;c.fillRect(0,0,W,H);c.restore()}
@@ -1164,7 +1166,7 @@ function drawWinter(c,t){
       const sp=60+i*22,dir=i%2?-1:1,span=W+360,ph=(t*sp+i*420),p=(ph%span)-180,x=dir>0?p:W-p;
       const yf=tt=>(decoOn('greca')?205:150)+i*62+Math.sin(tt*1.3+i*2)*55+Math.sin(tt*3.1+i)*12;
       for(let k=1;k<=5;k++){const tt=t-k*0.09,pp=((tt*sp+i*420)%span)-180,xx=dir>0?pp:W-pp;sparkle(c,xx-dir*6,yf(tt)+4,(7-k)*0.7,0.6-k*0.1)}
-      monarch(c,x,yf(t),1.13,Math.sin(t*14+i*1.7),dir*0.3+Math.sin(t*2+i)*0.12,t,i);
+      monarch(c,x,yf(t),0.9,Math.sin(t*14+i*1.7),dir*0.3+Math.sin(t*2+i)*0.12,t,i);
     }
   }
   if(decoOn('greca')){
