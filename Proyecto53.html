@@ -1,3 +1,4 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <meta charset="utf-8">
 <title>Proyecto 53</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -170,8 +171,11 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
       <div class="chips" id="themeChips"></div>
       <div id="themeOpts" class="f" hidden>
         <div class="f">Adornos alrededor del video<div class="chips" id="decorChips" style="margin-top:4px"></div></div>
-        <div class="f" style="margin-top:10px">Colores de Día de Muertos<div class="chips" id="palChips" style="margin-top:4px"></div></div>
-        <p class="hint" style="margin-top:8px">Los adornos se mueven por las orillas para no tapar tu ejercicio. Con 🎲 Otros colores también salen combinaciones de temporada.</p>
+        <div class="f" style="margin-top:10px"><span id="palTitle">Colores de temporada</span><div class="chips" id="palChips" style="margin-top:4px"></div></div>
+        <label class="f" id="verseRow" style="margin-top:10px" hidden>Texto al pie
+          <select id="verseSel"><option value="1">Verso de guerrero de la cultura del día</option><option value="0">Mi mensaje motivacional</option></select></label>
+        <div class="row" id="verseCtl" style="margin-top:6px" hidden><span class="hint" id="verseNow" style="flex:1;min-width:0"></span><button class="btn" id="verseNext">🎲 Otro verso</button></div>
+        <p class="hint" style="margin-top:8px">Los versos son originales, inspirados en cada cultura. Los adornos se mueven por las orillas para no tapar tu ejercicio. Con 🎲 Otros colores también salen combinaciones de temporada.</p>
       </div>
     </div>
   </section>
@@ -185,6 +189,8 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
         <select id="exMode"><option value="stay">Grande al empezar y luego pequeño mientras se ejecuta</option><option value="intro">Solo grande al empezar</option></select></label>
       <label class="f">Series, repeticiones y kg en el video
         <select id="showLoad"><option value="1">Mostrar debajo del nombre (ej. 4×12 · 45 kg)</option><option value="0">No mostrar</option></select></label>
+      <label class="f">Videos grabados en horizontal
+        <select id="landscape"><option value="fit">Completo, con fondo difuminado arriba y abajo</option><option value="crop">Recortar a vertical (como antes)</option></select></label>
       <label class="f">Calidad del video exportado
         <select id="quality"><option value="720">Fluida 720p (recomendada para WhatsApp)</option><option value="1080">Alta 1080p (más pesada para el celular)</option></select></label>
       <label class="f">Tiempo del título grande de cada ejercicio
@@ -226,11 +232,11 @@ const PAL=['#ffd400','#ff2e9a','#19e3ff','#7cff4f','#ff7a1a','#b388ff','#ffffff'
 
 /* ---------- prefs ---------- */
 const PKEY='proyecto53.prefs';
-let prefs={theme:'none',decor:{bats:1,pumpkins:1,skulls:1,petals:1,picado:1},showType:'1',showLoad:'1',quality:'720',lastLoad:{},history:[],exDur:'auto',group:'pierna',custom:{},motivCustom:[],hdrMode:'stay',exMode:'stay',colors:null,motiv:''};
+let prefs={cult:'auto',verse:'1',landscape:'fit',theme:'none',decor:{bats:1,pumpkins:1,skulls:1,petals:1,picado:1},showType:'1',showLoad:'1',quality:'720',lastLoad:{},history:[],exDur:'auto',group:'pierna',custom:{},motivCustom:[],hdrMode:'stay',exMode:'stay',colors:null,motiv:''};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(PKEY)||'{}'))}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem(PKEY,JSON.stringify(prefs))}catch(e){}};
 if(!GROUPS.includes(prefs.group))prefs.group='pierna';
-prefs.decor=Object.assign({clouds:1,picado:1,bats:1,skulls:1,petals:1,pumpkins:1,altar:1},prefs.decor||{});
+prefs.decor=Object.assign({greca:1,nieve:1,monarcas:1,escenario:1,escarcha:1,clouds:1,picado:1,bats:1,skulls:1,petals:1,pumpkins:1,altar:1},prefs.decor||{});
 
 /* ---------- state ---------- */
 let uid=0;
@@ -258,22 +264,46 @@ const DM={
 const DM_COLORS=['#ff8c1a','#ffc300','#e4007c','#ff2e9a','#7b2cbf','#b388ff','#19d3e0','#7cff4f','#ff3b3b'];
 const DECOR=[['clouds','Nubes de tormenta'],['picado','Papel picado'],['bats','Murciélagos'],['skulls','Calaveras góticas'],['petals','Pétalos de cempasúchil'],['pumpkins','Calabazas'],['altar','Altar de muertos']];
 const MOTIV_DM=['Fuerte hasta los huesos','Esta calaca no se rinde','Ni los muertos entrenan tan duro','Que la Catrina me espere sentada','Entreno hasta en Día de Muertos','Músculo de catrín'];
-const season=()=>prefs.theme==='muertos';
-const decoOn=k=>season()&&prefs.decor&&prefs.decor[k];
+const WI={
+  escarcha:{label:'Escarcha',a:'#e8f6ff',b:'#7fd3ff',c:'#1e6fd9'},
+  turquesa:{label:'Turquesa',a:'#ffffff',b:'#2ee6d6',c:'#0a8f8f'},
+  jade:{label:'Jade y obsidiana',a:'#b8f5d8',b:'#4fd1a5',c:'#1b3a4b'},
+  volcan:{label:'Volcán nevado',a:'#ffffff',b:'#b9c6d6',c:'#4b5d7a'},
+  monarca:{label:'Monarca',a:'#ffffff',b:'#ff9a3c',c:'#1a2a44'}
+};
+const WI_COLORS=['#e8f6ff','#7fd3ff','#2ee6d6','#4fd1a5','#b8f5d8','#ffffff','#b9c6d6','#1e6fd9','#ff9a3c'];
+const DECOR_W=[['greca','Greca con carámbanos'],['nieve','Nieve'],['monarcas','Mariposas monarca'],['escenario','Escenario de la cultura'],['escarcha','Escarcha']];
+const MOTIV_W=['El frío no me detiene','Entreno aunque hiele','Fuerte como el volcán','Raíces fuertes, cuerpo fuerte','Como la monarca: cruzo cualquier frío','Sangre caliente, voluntad de piedra'];
+const THEMES={
+  muertos:{label:'Halloween y Día de Muertos',pal:DM,colors:DM_COLORS,decor:DECOR,motiv:MOTIV_DM,def:'cempasuchil'},
+  invierno:{label:'Invierno prehispánico',pal:WI,colors:WI_COLORS,decor:DECOR_W,motiv:MOTIV_W,def:'escarcha'}
+};
+const TH=()=>THEMES[prefs.theme]||null;
+const season=()=>!!TH();
+const decoOn=k=>!!TH()&&TH().decor.some(d=>d[0]===k)&&prefs.decor&&prefs.decor[k];
 function renderSeason(){
-  $('#themeChips').replaceChildren(...[['none','Sin decoración'],['muertos','Halloween y Día de Muertos']].map(([v,l])=>{
-    const b=el('button',{class:'chip',onclick:()=>{prefs.theme=v;if(v==='muertos'&&!PAL_IS_DM())applyPal('cempasuchil');savePrefs();renderSeason();buildDatalists();requestDraw()}},l);b.setAttribute('aria-pressed',String(prefs.theme===v));return b}));
-  $('#themeOpts').hidden=!season();
-  $('#decorChips').replaceChildren(...DECOR.map(([k,l])=>{const b=el('button',{class:'chip sm',onclick:()=>{prefs.decor[k]=prefs.decor[k]?0:1;savePrefs();renderSeason();requestDraw()}},l);b.setAttribute('aria-pressed',String(!!prefs.decor[k]));return b}));
-  $('#palChips').replaceChildren(...Object.entries(DM).map(([k,p])=>{const b=el('button',{class:'chip sm',onclick:()=>{applyPal(k);renderSeason()}},el('span',{class:'dots'},[p.a,p.b,p.c].map(x=>el('i',{style:'background:'+x}))),p.label);
+  $('#themeChips').replaceChildren(...[['none','Sin decoración'],...Object.entries(THEMES).map(([k,v])=>[k,v.label])].map(([v,l])=>{
+    const b=el('button',{class:'chip',onclick:()=>{prefs.theme=v;if(v==='invierno')applyCult();else if(TH()&&!PAL_IS_DM())applyPal(TH().def);savePrefs();renderSeason();buildDatalists();requestDraw()}},l);b.setAttribute('aria-pressed',String(prefs.theme===v));return b}));
+  $('#themeOpts').hidden=!season();if(!season())return;
+  $('#palTitle').textContent=prefs.theme==='invierno'?'Cultura del día (cambia sola según la fecha)':'Colores de Día de Muertos';
+  $('#verseRow').hidden=prefs.theme!=='invierno';$('#verseCtl').hidden=prefs.theme!=='invierno'||prefs.verse==='0';renderVerseInfo();
+  $('#decorChips').replaceChildren(...TH().decor.map(([k,l])=>{const b=el('button',{class:'chip sm',onclick:()=>{prefs.decor[k]=prefs.decor[k]?0:1;savePrefs();renderSeason();requestDraw()}},l);b.setAttribute('aria-pressed',String(!!prefs.decor[k]));return b}));
+  if(prefs.theme==='invierno'){
+    const auto=CULT[CULT_ORDER.find(k=>CULT[k].day===(S.date?new Date(S.date+'T12:00:00'):new Date()).getDay())];
+    $('#palChips').replaceChildren(...[['auto','Automática · hoy '+auto.name],...CULT_ORDER.map(k=>[k,CULT[k].name])].map(([k,l])=>{
+      const p=k==='auto'?auto.pal:CULT[k].pal;const b=el('button',{class:'chip sm',onclick:()=>{prefs.cult=k;S.verse=null;savePrefs();applyCult();renderSeason()}},el('span',{class:'dots'},[p.a,p.b,p.c].map(x=>el('i',{style:'background:'+x}))),l);
+      b.setAttribute('aria-pressed',String((prefs.cult||'auto')===k));return b}));
+    return;
+  }
+  $('#palChips').replaceChildren(...Object.entries(TH().pal).map(([k,p])=>{const b=el('button',{class:'chip sm',onclick:()=>{applyPal(k);renderSeason()}},el('span',{class:'dots'},[p.a,p.b,p.c].map(x=>el('i',{style:'background:'+x}))),p.label);
     b.setAttribute('aria-pressed',String(S.colors&&S.colors.a===p.a&&S.colors.b===p.b&&S.colors.c===p.c));return b}));
 }
-function PAL_IS_DM(){return S.colors&&Object.values(DM).some(p=>p.a===S.colors.a&&p.b===S.colors.b&&p.c===S.colors.c)}
-function applyPal(k){const p=DM[k];S.colors={a:p.a,b:p.b,c:p.c};prefs.colors=S.colors;savePrefs();paintColors();requestDraw()}
+function PAL_IS_DM(){return S.colors&&TH()&&Object.values(TH().pal).some(p=>p.a===S.colors.a&&p.b===S.colors.b&&p.c===S.colors.c)}
+function applyPal(k){const p=TH().pal[k];S.colors={a:p.a,b:p.b,c:p.c};prefs.colors=S.colors;savePrefs();paintColors();requestDraw()}
 
 /* ---------- colors ---------- */
 function rollColors(){
-  const P=season()?DM_COLORS:PAL;
+  const P=season()?TH().colors:PAL;
   const a=pick(P);const b=pick(P.filter(x=>x!==a));const c=pick(P.filter(x=>x!==a&&x!==b&&x!=='#ffffff'));
   S.colors={a,b,c};prefs.colors=S.colors;savePrefs();paintColors();requestDraw();if($('#palChips'))renderSeason();
 }
@@ -293,7 +323,7 @@ function buildDatalists(){
   document.querySelectorAll('datalist').forEach(d=>d.remove());
   const names=[...new Set([...(prefs.custom[prefs.group]||[]),...PRESETS[prefs.group],...(prefs.group!=='abdomen'?PRESETS.abdomen:[])])];
   document.body.append(el('datalist',{id:'dl-ex'},names.map(n=>el('option',{value:n}))));
-  document.body.append(el('datalist',{id:'dl-motiv'},[...new Set([...prefs.motivCustom,...(season()?MOTIV_DM:[]),...MOTIV])].map(n=>el('option',{value:n}))));
+  document.body.append(el('datalist',{id:'dl-motiv'},[...new Set([...prefs.motivCustom,...(season()?TH().motiv:[]),...MOTIV])].map(n=>el('option',{value:n}))));
 }
 function rememberName(n){n=(n||'').trim();const g=prefs.group;if(!n||PRESETS[g].includes(n)||PRESETS.abdomen.includes(n))return;const c=prefs.custom[g]=prefs.custom[g]||[];if(!c.includes(n)){c.unshift(n);c.length=Math.min(c.length,30);savePrefs();buildDatalists()}}
 
@@ -304,14 +334,14 @@ function renderGroups(){
 }
 $('#title').value=S.title;
 (()=>{const d=new Date();S.date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;$('#tdate').value=S.date})();
-$('#tdate').addEventListener('change',e=>{S.date=e.target.value||null;requestDraw()});
+$('#tdate').addEventListener('change',e=>{S.date=e.target.value||null;applyCult();if($('#palChips'))renderSeason();requestDraw()});
 $('#title').addEventListener('input',e=>{S.title=e.target.value;paintColors();requestDraw()});
 
 /* ---------- motivation & options ---------- */
 $('#motiv').value=prefs.motiv||'';
 $('#motiv').addEventListener('input',e=>{prefs.motiv=e.target.value;savePrefs();requestDraw()});
 $('#motiv').addEventListener('change',e=>{const t=e.target.value.trim();if(t&&!MOTIV.includes(t)&&!prefs.motivCustom.includes(t)){prefs.motivCustom.unshift(t);prefs.motivCustom.length=Math.min(prefs.motivCustom.length,20);savePrefs();buildDatalists()}});
-$('#motivRoll').addEventListener('click',()=>{const all=[...new Set(season()?MOTIV_DM:[...prefs.motivCustom,...MOTIV])].filter(x=>x!==prefs.motiv);prefs.motiv=pick(all);$('#motiv').value=prefs.motiv;savePrefs();requestDraw()});
+$('#motivRoll').addEventListener('click',()=>{const all=[...new Set(season()?TH().motiv:[...prefs.motivCustom,...MOTIV])].filter(x=>x!==prefs.motiv);prefs.motiv=pick(all);$('#motiv').value=prefs.motiv;savePrefs();requestDraw()});
 $('#motivClear').addEventListener('click',()=>{prefs.motiv='';$('#motiv').value='';savePrefs();requestDraw()});
 $('#hdrMode').value=prefs.hdrMode;$('#exMode').value=prefs.exMode;
 $('#hdrMode').addEventListener('change',e=>{prefs.hdrMode=e.target.value;savePrefs();requestDraw()});
@@ -319,6 +349,9 @@ $('#exMode').addEventListener('change',e=>{prefs.exMode=e.target.value;savePrefs
 $('#exDur').value=prefs.exDur;$('#exDur').addEventListener('change',e=>{prefs.exDur=e.target.value;savePrefs();requestDraw()});
 $('#showType').value=prefs.showType;$('#showType').addEventListener('change',e=>{prefs.showType=e.target.value;savePrefs();paintColors();requestDraw()});
 $('#showLoad').value=prefs.showLoad;$('#showLoad').addEventListener('change',e=>{prefs.showLoad=e.target.value;savePrefs();requestDraw()});
+$('#verseSel').value=prefs.verse;$('#verseSel').addEventListener('change',e=>{prefs.verse=e.target.value;savePrefs();renderSeason();requestDraw()});
+$('#verseNext').addEventListener('click',()=>{curVerse();S.verse.i=nextVerse(S.verse.k,S.verse.i);renderVerseInfo();requestDraw()});
+$('#landscape').value=prefs.landscape;$('#landscape').addEventListener('change',e=>{prefs.landscape=e.target.value;savePrefs();requestDraw()});
 $('#quality').value=prefs.quality;$('#quality').addEventListener('change',e=>{prefs.quality=e.target.value;savePrefs()});
 function bigDur(len){if(prefs.exDur==='auto')return clamp(Math.min(3.5,len*0.45),2,3.5);return Math.max(1.5,Math.min(parseFloat(prefs.exDur),len-0.6))}
 
@@ -358,7 +391,7 @@ let drawQueued=false,looping=false;
 function requestDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;drawPreview()})}
 function drawPreview(){
   if(job)return;
-  compose(pc,V,V.currentTime,540/W,false);
+  compose(pc,V,V.currentTime,540/W,fitMode(V));
   $('#tcur').textContent=fmt(V.currentTime);
   $('#mark').textContent='＋ Marcar ejercicio aquí · '+fmt(V.currentTime);
   drawScrub();
@@ -486,7 +519,19 @@ function renderExs(){
 /* ---------- drawing the titles (same code for preview and export) ---------- */
 const DISP='"Saira Extra Condensed", "Arial Narrow", sans-serif',BODY='Barlow, Arial, sans-serif';
 function outlined(c,text,x,y,fill,stroke=14){c.lineJoin='round';c.miterLimit=2;c.lineWidth=stroke;c.strokeStyle='rgba(0,0,0,.88)';c.strokeText(text,x,y);c.fillStyle=fill;c.fillText(text,x,y)}
-function drawCover(c,v){const vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;const s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;c.drawImage(v,(W-dw)/2,(H-dh)/2,dw,dh)}
+const blurCv=document.createElement('canvas');blurCv.width=36;blurCv.height=64;
+const isLandscape=v=>v.videoWidth>v.videoHeight*1.05;
+const fitMode=v=>isLandscape(v)&&prefs.landscape!=='crop';
+function drawCover(c,v){
+  const vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;
+  if(!fitMode(v)){const s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;c.drawImage(v,(W-dw)/2,(H-dh)/2,dw,dh);return}
+  /* blurred, darkened background made from a tiny copy (cheap on phones), then the full horizontal frame */
+  const b=blurCv.getContext('2d'),bs=Math.max(36/vw,64/vh);b.drawImage(v,(36-vw*bs)/2,(64-vh*bs)/2,vw*bs,vh*bs);
+  c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(blurCv,0,0,W,H);c.fillStyle='rgba(6,10,16,.45)';c.fillRect(0,0,W,H);c.restore();
+  const s=W/vw,dh=vh*s,dy=(H-dh)/2;
+  c.drawImage(v,0,dy,W,dh);
+  c.strokeStyle='rgba(255,255,255,.18)';c.lineWidth=2;c.beginPath();c.moveTo(0,dy);c.lineTo(W,dy);c.moveTo(0,dy+dh);c.lineTo(W,dy+dh);c.stroke();
+}
 /* header block designed at full size (about 900 x 560, origin at its top-center), scaled into place */
 function headerBlock(c){
   const col=S.colors,title=headerTitle();
@@ -511,12 +556,15 @@ function headerWidth(c){
 }
 function dateText(){
   const d=S.date?new Date(S.date+'T12:00:00'):new Date();
-  return d.toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short',year:'numeric'}).replace(/[.,]/g,'').replace(/\s+de\s+/g,' ').toUpperCase();
+  const base=d.toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short'}).replace(/[.,]/g,'').replace(/\s+de\s+/g,' ').toUpperCase();
+  return cultOn()?base+' · '+cult().name.toUpperCase():d.toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short',year:'numeric'}).replace(/[.,]/g,'').replace(/\s+de\s+/g,' ').toUpperCase();
 }
 /* date in a dark pill with white text: readable on any footage */
-function drawDate(c,k,mL,y,fs,alpha){
+/* maxW: room left of the small header, so the pill never runs into PROYECTO 53 */
+function drawDate(c,k,mL,y,fs,alpha,maxW=W){
   const txt=dateText();c.save();c.globalAlpha=alpha;
-  c.font=`700 ${fs}px ${BODY}`;if('letterSpacing' in c)c.letterSpacing=Math.round(fs*0.08)+'px';
+  const lim=W+(maxW-W)*k;
+  for(;;){c.font=`700 ${fs}px ${BODY}`;if('letterSpacing' in c)c.letterSpacing=Math.round(fs*0.06)+'px';if(c.measureText(txt).width+fs*1.3<=lim||fs<=24)break;fs-=1}
   const tw=c.measureText(txt).width,ph=fs*1.5,pw=tw+fs*1.3;
   const left=(W/2-pw/2)+(mL-(W/2-pw/2))*k;
   c.fillStyle='rgba(8,10,16,.78)';c.beginPath();if(c.roundRect)c.roundRect(left,y,pw,ph,ph/2);else c.rect(left,y,pw,ph);c.fill();
@@ -531,14 +579,14 @@ function drawHeader(c,t){
   const k=intro?0:easeOut((t-big)/mv);
   const alpha=inA*(intro?1-clamp((t-big)/0.5):1);if(alpha<=0)return;
   const s0=0.9*(0.8+0.2*inA),s1=0.42,s=s0+(s1-s0)*k;
-  const top0=decoOn('picado')?118:40;
+  const top0=decoOn('picado')?118:decoOn('greca')?118:40;
   const hw=headerWidth(c),mR=46,y1=top0;
   const x=W/2+((W-mR-hw*s1/2)-W/2)*k,y=560+(y1-560)*k;
   c.save();c.globalAlpha=alpha;c.translate(x,y);c.scale(s,s);headerBlock(c);c.restore();
   /* date: centered under the big block, then tucked under the small block at the right */
   /* date: centered under the big block, then moves to the top-left corner */
   const fs=64+(44-64)*k,bigBottom=560+(430+120)*s0+22,dy=bigBottom+((top0+8)-bigBottom)*k;
-  drawDate(c,k,46,dy,fs,alpha);
+  drawDate(c,k,46,dy,fs,alpha,W-mR-hw*s1-46-24);
 }
 /* split into two lines of similar width */
 function wrap2(c,text,maxW){const w=text.split(' ');if(w.length<2)return[text];let best=null,bm=1e9;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),m=Math.max(c.measureText(a).width,c.measureText(b).width);if(m<bm){bm=m;best=[a,b]}}return best}
@@ -550,12 +598,12 @@ function drawExercise(c,t){
   c.save();
   if(vis>0){
     const g=c.createLinearGradient(0,1100-lift(),0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.6)');
-    c.globalAlpha=vis;c.fillStyle=g;c.fillRect(0,1100-lift(),W,H-1100+lift());c.globalAlpha=1;
+    if(!S.fit){c.globalAlpha=vis;c.fillStyle=g;c.fillRect(0,1100-lift(),W,H-1100+lift());c.globalAlpha=1}
     const maxW=W-230;let fs=140,lines=[name];c.font=`800 ${fs}px ${DISP}`;
     while(fs>100&&c.measureText(name).width>maxW){fs-=4;c.font=`800 ${fs}px ${DISP}`}
     if(c.measureText(name).width>maxW){fs=112;c.font=`800 ${fs}px ${DISP}`;lines=wrap2(c,name,maxW);while(fs>56&&Math.max(...lines.map(l=>c.measureText(l).width))>maxW){fs-=4;c.font=`800 ${fs}px ${DISP}`}}
     const det=detailText(e);
-    const lh=fs*0.98,baseY=(det?1400:1460)-lift(),top=baseY-lh*lines.length;
+    const lh=fs*0.98,baseY=S.fit?(det?560:620):(det?1400:1460)-lift(),top=baseY-lh*lines.length;
     c.save();c.translate(-W*(1-a)-W*o*0.6,0);
     c.textAlign='left';c.font=`700 44px ${BODY}`;if('letterSpacing' in c)c.letterSpacing='6px';
     outlined(c,`EJERCICIO ${i+1} DE ${n}`,80,top-30,accent,8);
@@ -572,7 +620,7 @@ function drawExercise(c,t){
     const ca=easeOut((lt-tOut-0.2)/0.4)*(1-clamp((lt-(end-0.25))/0.25));
     c.globalAlpha=ca;c.textAlign='left';
     let fs=64;c.font=`800 ${fs}px ${DISP}`;while(c.measureText(name).width>W-260&&fs>40){fs-=2;c.font=`800 ${fs}px ${DISP}`}
-    const tw=c.measureText(name).width,x=60,y=1500-lift(),h=fs*1.25;
+    const tw=c.measureText(name).width,x=60,y=S.fit?600:1500-lift(),h=fs*1.25;
     c.fillStyle='rgba(8,10,16,.72)';c.beginPath();if(c.roundRect)c.roundRect(x,y-h*0.8,tw+h+44,h,h/2);else c.rect(x,y-h*0.8,tw+h+44,h);c.fill();
     c.fillStyle=accent;c.beginPath();c.arc(x+h/2,y-h*0.3,h*0.34,0,7);c.fill();
     c.fillStyle=lum(accent)>0.55?'#0b0d12':'#fff';c.font=`800 ${Math.round(fs*0.7)}px ${DISP}`;c.textAlign='center';c.fillText(String(i+1),x+h/2,y-h*0.3+fs*0.25);
@@ -580,16 +628,18 @@ function drawExercise(c,t){
   }
   c.restore();
 }
-const lift=()=>decoOn('altar')?150:0;
+const lift=()=>decoOn('altar')?150:decoOn('escenario')?70:0;
 function drawFooter(c,t){
-  const m=(prefs.motiv||'').trim();if(!m)return;
+  const verse=cultOn()&&prefs.verse!=='0'?curVerse():null;
+  const m=verse?verse.join(' '):(prefs.motiv||'').trim();if(!m)return;
   const a=easeOut((t-0.8)/0.6);if(a<=0)return;
   c.save();c.globalAlpha=a;c.textAlign='center';
   const fw=decoOn('pumpkins')?W-340:W-140;
   let fs=72,lines=[m];c.font=`800 ${fs}px ${DISP}`;
-  if(c.measureText(m).width>fw){lines=wrap2(c,m,fw);while(fs>44&&Math.max(...lines.map(l=>c.measureText(l).width))>fw){fs-=2;c.font=`800 ${fs}px ${DISP}`}}
+  if(verse)lines=verse.slice();
+  if(verse||c.measureText(m).width>fw){if(!verse)lines=wrap2(c,m,fw);while(fs>44&&Math.max(...lines.map(l=>c.measureText(l).width))>fw){fs-=2;c.font=`800 ${fs}px ${DISP}`}}
   const lh=fs*1.02,base=H-230-lift()-(lines.length-1)*lh;
-  lines.forEach((l,j)=>outlined(c,l,W/2,base+j*lh,'#ffffff',12));
+  lines.forEach((l,j)=>outlined(c,l,W/2,base+j*lh,verse?S.colors.a:'#ffffff',12));
   c.restore();
 }
 /* ---------- seasonal decorations (drawn every frame, under the titles) ---------- */
@@ -782,8 +832,281 @@ function picadoFlag(col,i){
   else{g.beginPath();g.moveTo(cx,cy+18);g.bezierCurveTo(cx-26,cy,cx-14,cy-20,cx,cy-8);g.bezierCurveTo(cx+14,cy-20,cx+26,cy,cx,cy+18);g.fill()}
   flagCache.set(key,f);return f;
 }
+/* ================= Invierno prehispánico ================= */
+const GRECA_H=96;
+/* ================= Culturas del día (invierno prehispánico) ================= */
+const CULT={
+  mexica:{name:'Mexica',day:1,pal:{a:'#ffd23a',b:'#1fd1c4',c:'#c8102e'},bg:['#2a0a0e','#3d0f16'],ink:['#1fd1c4','#ffd23a','#f2ece0'],line:'#ffd23a',greca:'xical',scene:'templo',
+    verses:[["Águila que no baja la mirada,", "jaguar que no suelta la presa."], ["Como guerrero águila al amanecer,", "despierto antes que el frío."], ["Sobre el lago se alzó Tenochtitlan;", "sobre el cansancio me alzo yo."], ["El nopal creció entre piedras:", "yo crezco entre las pesas."], ["Escudo firme, paso firme:", "nadie me quita la mañana."], ["El jaguar no cuenta sus pasos,", "solo avanza."], ["Tenochtitlan se hizo en el agua:", "mi fuerza se hace en el esfuerzo."], ["Con corazón de guerrero,", "cada serie es mi batalla."], ["Frío afuera, fuego adentro:", "así entrena un guerrero mexica."], ["Como la flecha que no regresa,", "voy siempre hacia adelante."], ["El águila espera y luego ataca:", "descanso, y vuelvo con todo."], ["Piedra sobre piedra se hizo el templo;", "serie sobre serie, mi cuerpo."], ["Mi respiración es canto de guerra,", "mis manos, escudo y macana."], ["El sol de invierno sale tarde;", "yo ya estoy entrenando."]]},
+  maya:{name:'Maya',day:2,pal:{a:'#7fdcff',b:'#3ccf7a',c:'#2b83c4'},bg:['#062a2e','#0b3b40'],ink:['#3ccf7a','#7fdcff','#f2ece0'],line:'#7fdcff',greca:'pop',scene:'kukulkan',
+    verses:[["Paciente como la cuenta del tiempo,", "firme como piedra de Chichén."], ["Los mayas leyeron el cielo;", "yo leo mis límites y los rompo."], ["Como la ceiba, raíces profundas", "y ramas que buscan el cielo."], ["Cada escalón de Kukulkán", "es una serie más."], ["Del cero nació la cuenta:", "desde cero empiezo cada día."], ["La selva no se rinde al frío:", "yo tampoco."], ["Como el jaguar de la selva:", "silencio, fuerza y precisión."], ["Piedra labrada con paciencia:", "así se forma un cuerpo fuerte."], ["Ciudades que el tiempo no borró,", "constancia que el frío no detiene."], ["El juego de pelota pedía cadera y valor:", "hoy entreno los dos."], ["Contaron los días sin fallar uno;", "yo cuento repeticiones."], ["Como agua del cenote,", "fuerza que viene desde adentro."], ["Templos en la selva,", "músculo en la disciplina."], ["Lento como la piedra que se labra,", "seguro como el calendario."]]},
+  tolteca:{name:'Tolteca',day:3,pal:{a:'#ffb347',b:'#e8e2d0',c:'#8b1e1e'},bg:['#1a1410','#2a201a'],ink:['#ffb347','#e8e2d0','#c0392b'],line:'#ffb347',greca:'serpiente',scene:'atlantes',
+    verses:[["Como los Atlantes de Tula,", "sostengo el peso sin doblarme."], ["Tolteca quería decir maestro:", "perfecciono cada repetición."], ["De piedra los guerreros de Tula,", "de constancia mi entrenamiento."], ["Cuatro columnas sostienen el templo:", "técnica, fuerza, constancia y descanso."], ["Firme como columna de basalto,", "quieto en la cima del esfuerzo."], ["El artesano tolteca no tenía prisa:", "la obra bien hecha toma tiempo."], ["Serpiente que avanza en zigzag:", "a veces lento, nunca hacia atrás."], ["La piedra no siente el frío:", "yo lo uso de combustible."], ["Guerrero de Tula, mirada al frente:", "el peso no me intimida."], ["Arte y fuerza en la misma mano:", "así levanto."], ["Sobre la pirámide, de pie:", "así termino cada serie."], ["Lo que se talla con cuidado", "dura siglos."], ["Mi cuerpo es obra en proceso:", "cincel y paciencia."], ["Los gigantes de Tula no se cansan:", "tampoco mi voluntad."]]},
+  mixteca:{name:'Mixteca',day:4,pal:{a:'#f2c12e',b:'#ff5a46',c:'#1e9e8f'},bg:['#2b1006','#3a170a'],ink:['#ff5a46','#f2c12e','#1fbfae'],line:'#f2c12e',greca:'mitla',scene:'mitla',
+    verses:[["Con garra de jaguar, como 8 Venado,", "conquisto cada repetición."], ["Ñuu Savi, pueblo de la lluvia:", "el frío no nos asusta."], ["Los códices guardaron hazañas:", "este video guarda las mías."], ["Orfebres de oro y paciencia:", "así pulo mi técnica."], ["Entre montañas de Oaxaca", "se forjan piernas fuertes."], ["Cada glifo cuenta una historia:", "cada serie cuenta la mía."], ["Como el oro mixteco,", "la fuerza brilla después del fuego."], ["Terquedad de la Mixteca alta:", "subo aunque cueste."], ["El guerrero pinta su escudo;", "yo escribo mi constancia."], ["Montaña, nube y piedra:", "mi rutina de invierno."], ["Mitla guardó sus grecas por siglos:", "yo guardo la disciplina."], ["Paso a paso por la sierra,", "serie a serie hacia la meta."], ["Conquistar no es vencer a otros:", "es vencerme a mí."], ["La historia se pinta con colores firmes:", "rojo esfuerzo, oro constancia."]]},
+  teotihuacan:{name:'Teotihuacán',day:5,pal:{a:'#ffb08a',b:'#7fd49a',c:'#a8322a'},bg:['#2a0f0a','#3b1610'],ink:['#e0523a','#7fd49a','#ffcf9a'],line:'#ffb08a',greca:'tablero',scene:'piramides',
+    verses:[["En la ciudad de las pirámides", "subo escalón por escalón."], ["La Pirámide del Sol no se hizo en un día:", "mi cuerpo tampoco."], ["Por la Calzada, paso firme:", "no hay atajos."], ["Ciudad que asombró a los mexicas,", "constancia que asombra al frío."], ["Talud y tablero, orden y fuerza:", "así se construye."], ["Al pie del cerro, la Luna;", "bajo la barra, yo."], ["Miles de manos levantaron piedra:", "dos manos levantan mi peso."], ["Lo grande se construye", "de abajo hacia arriba."], ["Siglos de piedra en pie:", "así quiero mis rodillas."], ["Rojo teotihuacano en los muros,", "rojo esfuerzo en la cara."], ["La ciudad se trazó con precisión:", "mi rutina también."], ["Cada escalón cuesta;", "la vista desde arriba lo vale."], ["Aunque cambie el tiempo,", "las pirámides siguen de pie."], ["Base ancha, cima firme:", "la fuerza empieza en las piernas."]]},
+  purepecha:{name:'Purépecha',day:6,pal:{a:'#ffd23a',b:'#ff6b6b',c:'#2b4fb3'},bg:['#0c1640','#142057'],ink:['#ffd23a','#ff6b6b','#3fd08a'],line:'#ff6b6b',greca:'rombos',scene:'patzcuaro',
+    verses:[["El imperio mexica nunca nos venció:", "así entreno, sin rendirme."], ["Como el pescador de Pátzcuaro,", "paciencia antes de levantar."], ["Red de mariposa sobre el lago:", "técnica antes que fuerza."], ["Las yácatas siguen de pie:", "la constancia también."], ["Maestros del cobre:", "el metal se forja con calor y golpes."], ["Agua fría del lago,", "sangre caliente en el gimnasio."], ["Tzintzuntzan, lugar de colibríes:", "pequeños, rápidos e incansables."], ["Arco purépecha:", "tensión, enfoque y disparo."], ["Defendieron su frontera con valor:", "yo defiendo mi rutina igual."], ["El cobre aguanta el fuego:", "yo aguanto la última serie."], ["Entre lagos y cerros,", "un pueblo que no se dobla."], ["Paciencia de pescador,", "fuerza de guerrero."], ["Cada mañana fría", "lanzo mi red al esfuerzo."], ["Ni el frío de la meseta", "detiene al guerrero."]]},
+  neza:{name:'Nezahualcóyotl',day:0,pal:{a:'#ffe08a',b:'#2ee6d6',c:'#0f7a5c'},bg:['#062319','#0b3325'],ink:['#2ee6d6','#ffe08a','#7cf0a8'],line:'#ffe08a',greca:'flores',scene:'tetzcotzinco',
+    verses:[["Flor y canto en cada serie:", "dejo huella mientras estoy aquí."], ["El rey poeta levantó un dique en el lago:", "yo levanto hábitos."], ["Todo es prestado, dice el canto:", "hoy uso bien mi cuerpo."], ["Como el agua del acueducto:", "constante, sin detenerse."], ["Jardines en la montaña:", "se cultiva lo que se cuida."], ["Rey y poeta a la vez:", "fuerza y sensibilidad no se pelean."], ["Ahuehuete viejo, raíces firmes:", "la edad también es fuerza."], ["Vivimos poco en la tierra:", "que cada día cuente."], ["El canto queda cuando todo pasa:", "el esfuerzo también."], ["Desde Tetzcotzinco se ve el lago;", "desde la constancia, la meta."], ["Hice de mi cuerpo un jardín:", "lo riego con disciplina."], ["Pensar, cantar y entrenar:", "tres formas de estar vivo."], ["El frío pasa, la flor vuelve:", "sigo entrenando."], ["Que mi huella sea fuerza", "y mi canto, constancia."]]}
+};
+const CULT_ORDER=['mexica','maya','tolteca','mixteca','teotihuacan','purepecha','neza'];
+function cultKey(){
+  if(prefs.cult&&prefs.cult!=='auto'&&CULT[prefs.cult])return prefs.cult;
+  const d=S.date?new Date(S.date+'T12:00:00'):new Date(),wd=d.getDay();
+  return CULT_ORDER.find(k=>CULT[k].day===wd)||'mexica';
+}
+const cult=()=>CULT[cultKey()];
+const cultOn=()=>prefs.theme==='invierno';
+/* the verse waiting for the next video: the first one of this culture not used yet; when all are used the list starts over */
+function nextVerse(k,after=-1){const n=CULT[k].verses.length,used=(prefs.verseUsed=prefs.verseUsed||{})[k]=prefs.verseUsed[k]||[];
+  if(used.length>=n)used.length=0;for(let j=1;j<=n;j++){const i=(after+j+n)%n;if(!used.includes(i))return i}return 0}
+function curVerse(){const k=cultKey();if(!S.verse||S.verse.k!==k)S.verse={k,i:nextVerse(k)};return CULT[k].verses[S.verse.i]}
+function markVerseUsed(){if(!cultOn()||prefs.verse==='0'||!S.verse)return;const u=(prefs.verseUsed=prefs.verseUsed||{})[S.verse.k]=prefs.verseUsed[S.verse.k]||[];if(!u.includes(S.verse.i))u.push(S.verse.i);savePrefs();S.verse=null;renderVerseInfo()}
+function renderVerseInfo(){const el2=$('#verseNow');if(!el2||!cultOn())return;const v=curVerse(),k=cultKey(),used=(prefs.verseUsed&&prefs.verseUsed[k]||[]).length;
+  el2.textContent=`“${v[0]} ${v[1]}” · ${CULT[k].name}: quedan ${CULT[k].verses.length-used} versos sin usar`}
+/* the title colors follow the culture of the day */
+function applyCult(){if(!cultOn())return;const p=cult().pal;S.colors={a:p.a,b:p.b,c:p.c};prefs.colors=S.colors;savePrefs();paintColors();requestDraw()}
+
+/* ----- greca band per culture, built once per culture ----- */
+const gCache={};
+function grecaSprite(){
+  const k=cultKey();if(gCache[k])return gCache[k];const C=CULT[k];
+  const f=document.createElement('canvas');f.width=W;f.height=GRECA_H+70;const g=f.getContext('2d');
+  const bg=g.createLinearGradient(0,0,0,GRECA_H);bg.addColorStop(0,C.bg[0]);bg.addColorStop(1,C.bg[1]);g.fillStyle=bg;g.fillRect(0,0,W,GRECA_H);
+  g.fillStyle=C.line;g.fillRect(0,5,W,5);g.fillRect(0,GRECA_H-10,W,5);
+  const top=18,bot=GRECA_H-18,h=bot-top,ink=C.ink;g.lineCap='square';g.lineJoin='miter';
+  const cells=(cw,fn)=>{for(let i=-1,x=0;x<W+cw;i++,x+=cw)fn(x,i)};
+  if(C.greca==='xical'){cells(90,(x,i)=>{const fl=i%2!==0;g.save();g.translate(x+(fl?90:0),0);g.scale(fl?-1:1,1);g.strokeStyle=ink[i&1?0:1];g.lineWidth=9;g.beginPath();
+    g.moveTo(4,bot);g.lineTo(22,bot);g.lineTo(22,bot-h*0.33);g.lineTo(40,bot-h*0.33);g.lineTo(40,bot-h*0.66);g.lineTo(58,bot-h*0.66);g.lineTo(58,top);g.lineTo(84,top);g.lineTo(84,bot-h*0.2);g.lineTo(68,bot-h*0.2);g.lineTo(68,top+h*0.32);g.lineTo(76,top+h*0.32);g.stroke();g.restore()})}
+  else if(C.greca==='pop'){g.lineWidth=7;for(let r=0;r<2;r++){g.strokeStyle=ink[r];g.beginPath();for(let x=-40;x<W+40;x+=40){g.lineTo(x,(Math.round(x/40)+r)%2?top:bot)}g.stroke()}
+    cells(40,(x,i)=>{g.fillStyle=ink[2];g.fillRect(x-5,top+h/2-5,10,10)})}
+  else if(C.greca==='serpiente'){g.strokeStyle=ink[0];g.lineWidth=11;g.beginPath();for(let x=-60;x<W+60;x+=60){g.lineTo(x,top+4);g.lineTo(x+20,top+4);g.lineTo(x+30,bot-4);g.lineTo(x+50,bot-4)}g.stroke();
+    cells(60,(x,i)=>{g.fillStyle=ink[1];g.beginPath();g.arc(x+45,top+10,5,0,7);g.arc(x+15,bot-10,5,0,7);g.fill()})}
+  else if(C.greca==='mitla'){cells(100,(x,i)=>{g.strokeStyle=ink[i&1];g.lineWidth=8;g.beginPath();
+    g.moveTo(x+6,bot);g.lineTo(x+6,top+h*0.45);g.lineTo(x+30,top+h*0.45);g.lineTo(x+30,top);g.lineTo(x+56,top);g.lineTo(x+56,bot-h*0.3);g.lineTo(x+42,bot-h*0.3);g.lineTo(x+42,top+h*0.3);
+    g.moveTo(x+94,top);g.lineTo(x+94,bot-h*0.45);g.lineTo(x+70,bot-h*0.45);g.lineTo(x+70,bot);g.stroke()})}
+  else if(C.greca==='tablero'){cells(80,(x,i)=>{g.strokeStyle=ink[2];g.lineWidth=5;g.strokeRect(x+6,top,68,h);g.fillStyle=ink[i&1];
+    for(let k=0;k<3;k++){g.beginPath();g.arc(x+20+k*20,top+h/2,7,0,7);g.fill()}g.fillStyle=ink[0];g.fillRect(x+6,bot-6,68,6)})}
+  else if(C.greca==='rombos'){cells(70,(x,i)=>{const cx=x+35,cy=top+h/2;g.fillStyle=ink[i%3];g.beginPath();g.moveTo(cx,top);g.lineTo(cx+30,cy);g.lineTo(cx,bot);g.lineTo(cx-30,cy);g.closePath();g.fill();
+    g.fillStyle=C.bg[0];g.beginPath();g.moveTo(cx,top+12);g.lineTo(cx+16,cy);g.lineTo(cx,bot-12);g.lineTo(cx-16,cy);g.closePath();g.fill();g.fillStyle=ink[(i+1)%3];g.fillRect(cx-4,cy-4,8,8)})}
+  else if(C.greca==='flores'){cells(90,(x,i)=>{const cy=top+h/2;if(i%2){g.fillStyle=ink[1];for(let k=0;k<4;k++){const a=k*Math.PI/2;g.beginPath();g.ellipse(x+45+Math.cos(a)*12,cy+Math.sin(a)*12,10,6,a,0,7);g.fill()}g.fillStyle=ink[0];g.beginPath();g.arc(x+45,cy,6,0,7);g.fill()}
+    else{g.strokeStyle=ink[0];g.lineWidth=6;g.lineCap='round';g.beginPath();g.arc(x+45,cy,14,Math.PI*0.2,Math.PI*1.9);g.stroke();g.beginPath();g.arc(x+52,cy-2,6,Math.PI,Math.PI*2.6);g.stroke();g.lineCap='square'}})}
+  /* icicles (winter) */
+  for(let k=0;k<26;k++){const x=20+k*(W-40)/25+(hash(k*3.7)-0.5)*14,len=18+hash(k*5.1)*52,w=7+hash(k*2.2)*7;
+    const ig=g.createLinearGradient(0,GRECA_H,0,GRECA_H+len);ig.addColorStop(0,'rgba(230,248,255,.95)');ig.addColorStop(1,'rgba(160,215,255,.25)');
+    g.fillStyle=ig;g.beginPath();g.moveTo(x-w/2,GRECA_H-2);g.lineTo(x+w/2,GRECA_H-2);g.lineTo(x+1,GRECA_H+len);g.lineTo(x-1,GRECA_H+len);g.closePath();g.fill()}
+  gCache[k]=f;return f;
+}
+
+/* ----- scenery per culture: silhouettes tinted with the culture's color, snow on the tops ----- */
+const SCENE_H=340,sCache={};
+function sceneSprite(){
+  const k=cultKey();if(sCache[k])return sCache[k];const C=CULT[k];
+  const f=document.createElement('canvas');f.width=W;f.height=SCENE_H;const g=f.getContext('2d'),B=SCENE_H;
+  const tint=(a)=>{const gr=g.createLinearGradient(0,40,0,B);gr.addColorStop(0,C.pal.c);gr.addColorStop(0.35,mixHex(C.pal.c,'#0b1018',0.55));gr.addColorStop(1,'#070a10');return gr};
+  const far=(a)=>{const gr=g.createLinearGradient(0,60,0,B);gr.addColorStop(0,mixHex(C.pal.c,'#5a6d85',0.6));gr.addColorStop(1,'#141c28');return gr};
+  const poly=(pts,fill)=>{g.fillStyle=fill;g.beginPath();g.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(p=>g.lineTo(p[0],p[1]));g.closePath();g.fill()};
+  const snow=(x0,x1,y,th=4)=>{g.fillStyle='rgba(245,251,255,.85)';g.fillRect(x0,y-th,x1-x0,th)};
+  const steps=(cx,base,w0,w1,n,th,fill)=>{for(let i=0;i<n;i++){const w=w0-(w0-w1)*i/(n-1),y=base-th*(i+1);g.fillStyle=fill;g.fillRect(cx-w/2,y,w,th+1);snow(cx-w/2,cx+w/2,y+3,3)}return base-th*n};
+  const lake=(y)=>{const gr=g.createLinearGradient(0,y,0,B);gr.addColorStop(0,mixHex(C.pal.b,'#0a1a28',0.7));gr.addColorStop(1,'#050a12');g.fillStyle=gr;g.fillRect(0,y,W,B-y);
+    g.strokeStyle='rgba(220,240,255,.25)';g.lineWidth=2;for(let i=0;i<14;i++){const yy=y+8+hash(i*3.3)*(B-y-12),xx=hash(i*7.1)*W;g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+40+hash(i)*60,yy);g.stroke()}};
+  const hills=(pts)=>poly([[0,B],...pts,[W,B]],far());
+  const trees=(x0,x1,y)=>{g.fillStyle='#0a140f';for(let x=x0;x<x1;x+=34){const r=22+hash(x)*16;g.beginPath();g.arc(x,y-r*0.6,r,0,7);g.arc(x+16,y-r*0.9,r*0.8,0,7);g.fill()}g.fillRect(x0-20,y-8,x1-x0+40,B-y+8)};
+  const fill=tint();
+  if(C.scene==='templo'){
+    hills([[0,170],[90,120],[170,90],[230,120],[330,175],[760,175],[860,120],[930,96],[1000,130],[1080,165]]);
+    snow(150,215,94,6);snow(905,955,100,6);
+    const top=steps(540,290,560,300,5,36,fill);
+    g.fillStyle=fill;g.fillRect(420,top-62,100,62);g.fillRect(560,top-62,100,62);
+    g.fillStyle='#070a10';g.fillRect(455,top-40,30,40);g.fillRect(595,top-40,30,40);
+    g.fillStyle=C.pal.b;g.fillRect(420,top-70,100,10);g.fillStyle=C.pal.c;g.fillRect(560,top-70,100,10);
+    g.fillStyle='rgba(0,0,0,.35)';g.fillRect(470,top,40,290-top);g.fillRect(570,top,40,290-top);
+    lake(290);
+  }else if(C.scene==='kukulkan'){
+    trees(0,300,300);trees(800,1080,300);
+    const top=steps(540,320,600,220,9,22,fill);
+    g.fillStyle='rgba(0,0,0,.35)';g.fillRect(505,top,70,320-top);
+    g.fillStyle=fill;g.fillRect(470,top-70,140,70);g.fillStyle='#070a10';g.fillRect(490,top-48,22,48);g.fillRect(529,top-48,22,48);g.fillRect(568,top-48,22,48);snow(465,615,top-68,5);
+    g.fillStyle='#070a10';g.fillRect(0,320,W,20);
+  }else if(C.scene==='atlantes'){
+    hills([[0,200],[160,150],[300,190],[700,185],[880,140],[1080,190]]);
+    const top=steps(540,330,660,420,5,26,fill);
+    for(let i=0;i<4;i++){const x=375+i*110;g.fillStyle=fill;g.fillRect(x,top-130,46,130);
+      g.fillRect(x-6,top-150,58,22);for(let k=0;k<6;k++)g.fillRect(x-4+k*10,top-172,6,24);
+      g.fillStyle='#070a10';g.fillRect(x+10,top-112,26,8);g.fillRect(x+6,top-60,34,6);g.fillRect(x+20,top-30,6,30);snow(x-6,x+52,top-148,4)}
+  }else if(C.scene==='mitla'){
+    hills([[0,190],[120,130],[240,160],[380,110],[520,150],[680,120],[820,165],[960,125],[1080,170]]);
+    g.fillStyle=fill;g.fillRect(90,200,900,140);g.fillRect(70,184,940,20);snow(70,1010,188,5);
+    g.fillStyle='#070a10';[[180,250],[480,250],[780,250]].forEach(([x,y])=>g.fillRect(x+40,y,60,90));
+    [[120,214],[420,214],[720,214]].forEach(([x,y])=>{g.strokeStyle=C.pal.a;g.lineWidth=5;g.beginPath();for(let k=0;k<5;k++){const xx=x+k*36;g.moveTo(xx,y+28);g.lineTo(xx,y+6);g.lineTo(xx+24,y+6);g.lineTo(xx+24,y+20);g.lineTo(xx+12,y+20)}g.stroke()});
+    g.fillStyle='#0b1a10';[[30,230],[1040,240]].forEach(([x,y])=>{g.fillRect(x,y,14,B-y);g.fillRect(x-16,y+30,10,B-y-30);g.fillRect(x+20,y+20,10,B-y-20)});
+  }else if(C.scene==='piramides'){
+    poly([[620,B],[700,150],[800,100],[900,140],[1000,210],[1080,240],[1080,B]],far());
+    const t1=steps(330,320,560,170,5,40,fill);g.fillStyle=fill;g.fillRect(285,t1-20,90,20);snow(280,380,t1-18,5);
+    const t2=steps(820,320,340,130,4,34,fill);
+    g.fillStyle='rgba(0,0,0,.35)';g.fillRect(310,t1,40,320-t1);g.fillRect(805,t2,30,320-t2);
+    g.fillStyle='#070a10';g.fillRect(0,320,W,20);g.fillStyle='rgba(255,220,180,.25)';g.fillRect(560,326,520,4);
+  }else if(C.scene==='patzcuaro'){
+    hills([[0,180],[150,140],[300,170],[540,120],[760,165],[920,135],[1080,175]]);
+    snow(520,560,124,5);
+    [[200,250],[420,240],[640,250]].forEach(([x,y])=>{g.fillStyle=fill;g.beginPath();g.moveTo(x-90,270);g.lineTo(x-70,y);g.lineTo(x+40,y);g.arc(x+40,y+30,30,-Math.PI/2,Math.PI/2);g.lineTo(x+90,270);g.closePath();g.fill();snow(x-70,x+40,y+3,4)});
+    lake(268);
+    const fx=840,fy=306;g.fillStyle='#070a10';g.beginPath();g.moveTo(fx-80,fy);g.quadraticCurveTo(fx,fy+16,fx+80,fy);g.lineTo(fx+70,fy+6);g.quadraticCurveTo(fx,fy+20,fx-70,fy+6);g.closePath();g.fill();
+    g.fillRect(fx-4,fy-56,8,56);g.beginPath();g.arc(fx,fy-62,8,0,7);g.fill();
+    g.strokeStyle='rgba(235,245,255,.85)';g.lineWidth=2.5;g.beginPath();g.ellipse(fx-46,fy-70,44,58,-0.35,0,7);g.ellipse(fx+46,fy-70,44,58,0.35,0,7);g.stroke();
+    g.lineWidth=1;for(let k=-3;k<=3;k++){g.beginPath();g.moveTo(fx-46+k*10,fy-126);g.lineTo(fx-46+k*12,fy-14);g.moveTo(fx+46+k*10,fy-126);g.lineTo(fx+46+k*12,fy-14);g.stroke()}
+  }else{
+    poly([[120,B],[260,160],[380,95],[470,80],[580,110],[720,190],[860,B]],fill);snow(380,470,98,6);
+    g.fillStyle='rgba(0,0,0,.3)';for(let k=0;k<6;k++)g.fillRect(400+k*14,110+k*18,40,6);
+    g.fillStyle='#0a140f';for(let i=0;i<9;i++){const x=40+i*130;g.fillRect(x,260,18,80);g.beginPath();g.arc(x+9,240,48,0,7);g.arc(x-22,258,34,0,7);g.arc(x+40,256,36,0,7);g.fill()}
+    g.fillStyle=fill;g.fillRect(560,210,500,14);for(let x=580;x<1060;x+=40)g.fillRect(x,224,10,50);
+    lake(300);
+  }
+  sCache[k]=f;return f;
+}
+function mixHex(a,b,t){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));const A=p(a),Bc=p(b);return '#'+A.map((v,i)=>Math.round(v+(Bc[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+/* frosted corners, built once (small and upscaled: it is soft anyway) */
+let frostImg=null;
+function frostSprite(){
+  if(frostImg)return frostImg;
+  const w=270,h=480,f=document.createElement('canvas');f.width=w;f.height=h;const g=f.getContext('2d');
+  [[0,0],[w,0],[0,h],[w,h]].forEach(([x,y])=>{const r=g.createRadialGradient(x,y,0,x,y,170);r.addColorStop(0,'rgba(225,245,255,.55)');r.addColorStop(0.5,'rgba(170,220,255,.18)');r.addColorStop(1,'rgba(170,220,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});
+  const e=g.createLinearGradient(0,0,w,0);e.addColorStop(0,'rgba(200,235,255,.22)');e.addColorStop(0.12,'rgba(200,235,255,0)');e.addColorStop(0.88,'rgba(200,235,255,0)');e.addColorStop(1,'rgba(200,235,255,.22)');g.fillStyle=e;g.fillRect(0,0,w,h);
+  frostImg=f;return f;
+}
+/* frost crystals growing from the corners */
+function frostCrystal(c,x,y,len,ang,depth){
+  if(depth<0||len<6)return;
+  const x2=x+Math.cos(ang)*len,y2=y+Math.sin(ang)*len;
+  c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke();
+  frostCrystal(c,x+(x2-x)*0.5,y+(y2-y)*0.5,len*0.45,ang+0.9,depth-1);
+  frostCrystal(c,x+(x2-x)*0.5,y+(y2-y)*0.5,len*0.45,ang-0.9,depth-1);
+  frostCrystal(c,x2,y2,len*0.6,ang+(hash(x+y)-0.5)*0.4,depth-1);
+}
+/* snowy volcanoes on the horizon (Popocatépetl and Iztaccíhuatl), built once */
+let volcImg=null;
+const VOLC_H=330;
+function volcanoSprite(){
+  if(volcImg)return volcImg;
+  const f=document.createElement('canvas');f.width=W;f.height=VOLC_H;const g=f.getContext('2d');
+  const base=VOLC_H;
+  /* Iztaccíhuatl: long ridge with head, chest and feet */
+  const izta=[[430,base],[480,250],[540,205],[580,190],[610,170],[650,160],[700,150],[740,138],[775,150],[810,142],[860,160],[910,175],[960,210],[1010,238],[1080,262],[1080,base]];
+  /* Popocatépetl: tall symmetric cone with a flat crater */
+  const popo=[[0,base],[0,300],[60,262],[130,200],[200,130],[250,82],[275,70],[310,70],[335,84],[390,135],[460,200],[530,262],[600,base]];
+  const fill=(pts,c1,c2)=>{const gr=g.createLinearGradient(0,60,0,base);gr.addColorStop(0,c1);gr.addColorStop(1,c2);g.fillStyle=gr;g.beginPath();g.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(p=>g.lineTo(p[0],p[1]));g.closePath();g.fill()};
+  fill(izta,'#4a6a8f','#16263b');
+  fill(popo,'#5a7ca3','#1a2d45');
+  /* snow caps */
+  g.fillStyle='rgba(245,251,255,.95)';
+  g.beginPath();g.moveTo(200,130);g.lineTo(250,82);g.lineTo(275,70);g.lineTo(310,70);g.lineTo(335,84);g.lineTo(390,135);
+  g.lineTo(360,128);g.lineTo(345,145);g.lineTo(325,122);g.lineTo(300,150);g.lineTo(280,120);g.lineTo(258,140);g.lineTo(240,118);g.lineTo(222,138);g.closePath();g.fill();
+  g.beginPath();g.moveTo(580,190);g.lineTo(610,170);g.lineTo(650,160);g.lineTo(700,150);g.lineTo(740,138);g.lineTo(775,150);g.lineTo(810,142);g.lineTo(860,160);g.lineTo(910,175);
+  g.lineTo(880,186);g.lineTo(850,176);g.lineTo(815,190);g.lineTo(780,170);g.lineTo(745,186);g.lineTo(710,168);g.lineTo(670,184);g.lineTo(640,176);g.lineTo(610,196);g.closePath();g.fill();
+  /* foreground forest of oyamel firs (where the monarchs winter) */
+  g.fillStyle='#0b1622';
+  for(let x=-10;x<W+20;x+=26){const h=40+hash(x*0.37)*55,bx=x+hash(x)*10;g.beginPath();g.moveTo(bx-14,base);g.lineTo(bx,base-h);g.lineTo(bx+14,base);g.closePath();g.fill()}
+  g.fillRect(0,base-12,W,12);
+  volcImg=f;return f;
+}
+function snowflake(c,x,y,r,rot,a){
+  c.save();c.translate(x,y);c.rotate(rot);c.globalAlpha=a;c.strokeStyle='#f2fbff';c.lineWidth=Math.max(1.5,r*0.12);c.lineCap='round';
+  for(let k=0;k<6;k++){c.rotate(Math.PI/3);c.beginPath();c.moveTo(0,0);c.lineTo(0,-r);c.moveTo(0,-r*0.55);c.lineTo(-r*0.25,-r*0.75);c.moveTo(0,-r*0.55);c.lineTo(r*0.25,-r*0.75);c.stroke()}
+  c.restore();
+}
+/* monarch butterfly, drawn close to the real wing pattern with clean anime-style shading:
+   long forewing with a black apex and white spots, rounded hindwing, black veins and margins with two rows of white dots */
+function monarchWing(c,fore,lift){
+  c.lineJoin='round';c.lineCap='round';
+  const shape=()=>{c.beginPath();
+    if(fore){c.moveTo(3,-4);c.bezierCurveTo(14,-30,44,-50,66,-48);c.bezierCurveTo(70,-38,64,-20,55,-8);c.bezierCurveTo(40,-2,20,0,3,2)}
+    else{c.moveTo(3,2);c.bezierCurveTo(28,0,50,8,52,26);c.bezierCurveTo(52,44,32,54,17,50);c.bezierCurveTo(8,42,4,24,3,6)}
+    c.closePath()};
+  /* black margin first, the orange sits inside it */
+  shape();c.fillStyle='#120a06';c.fill();
+  c.save();shape();c.clip();
+  const g=fore?c.createLinearGradient(4,-4,60,-40):c.createLinearGradient(4,4,44,46);
+  g.addColorStop(0,'#ffb347');g.addColorStop(0.55,'#ff8a1e');g.addColorStop(1,'#e2560c');
+  c.save();c.translate(fore?2:3,fore?2:-1);c.scale(0.9,0.88);shape();c.restore();c.fillStyle=g;c.fill();
+  /* anime cel shade: a lighter band along the leading edge */
+  c.fillStyle='rgba(255,226,170,.55)';c.beginPath();
+  if(fore){c.moveTo(6,-8);c.bezierCurveTo(18,-30,40,-42,56,-42);c.bezierCurveTo(40,-34,22,-20,10,-4);}
+  else{c.moveTo(8,4);c.bezierCurveTo(26,4,42,10,46,20);c.bezierCurveTo(32,14,20,10,8,10);}
+  c.closePath();c.fill();
+  /* veins */
+  c.strokeStyle='#120a06';c.lineWidth=2.4;c.beginPath();
+  if(fore){c.moveTo(4,-3);c.quadraticCurveTo(30,-26,58,-44);c.moveTo(4,-1);c.quadraticCurveTo(34,-18,62,-30);c.moveTo(5,0);c.quadraticCurveTo(34,-10,58,-16);
+    c.moveTo(6,1);c.quadraticCurveTo(30,-2,52,-6);c.moveTo(22,-12);c.lineTo(34,-24);c.moveTo(30,-6);c.lineTo(42,-14);}
+  else{c.moveTo(4,4);c.quadraticCurveTo(30,8,50,20);c.moveTo(4,6);c.quadraticCurveTo(28,16,48,34);c.moveTo(4,8);c.quadraticCurveTo(22,24,34,48);
+    c.moveTo(4,10);c.quadraticCurveTo(12,28,18,48);c.moveTo(20,10);c.lineTo(26,24);}
+  c.stroke();
+  /* black apex with orange-white spot band (forewing) */
+  if(fore){c.fillStyle='#120a06';c.beginPath();c.moveTo(44,-50);c.bezierCurveTo(56,-50,70,-48,66,-48);c.lineTo(70,-34);c.bezierCurveTo(64,-22,58,-12,52,-10);c.bezierCurveTo(54,-24,50,-38,44,-50);c.fill();
+    [[56,-40,2.6,'#ffd48a'],[60,-34,2.4,'#ffd48a'],[58,-26,2.2,'#fff'],[62,-42,2,'#fff']].forEach(([x,y,r,f])=>{c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()})}
+  c.restore();
+  /* white dots on the black margin, two rows */
+  c.fillStyle='#ffffff';
+  const dots=fore?[[64,-24,1.8],[60,-14,1.6],[52,-7,1.5],[67,-40,1.6],[66,-30,1.4],[57,-9,1.2]]:[[50,30,1.8],[46,40,1.7],[38,47,1.6],[28,50,1.6],[48,22,1.3],[42,44,1.2],[33,49,1.2],[20,48,1.4]];
+  dots.forEach(([x,y,r])=>{c.beginPath();c.arc(x,y,r,0,7);c.fill()});
+  /* ink outline */
+  shape();c.strokeStyle='#0a0503';c.lineWidth=2.2;c.stroke();
+}
+function monarch(c,x,y,s,flap,ang,t,i){
+  c.save();c.translate(x,y);c.rotate(ang);c.scale(s,s);
+  /* soft warm glow */
+  c.save();c.globalCompositeOperation='lighter';const gl=c.createRadialGradient(0,0,4,0,0,70);gl.addColorStop(0,'rgba(255,150,40,.18)');gl.addColorStop(1,'rgba(255,150,40,0)');c.fillStyle=gl;c.beginPath();c.arc(0,0,70,0,7);c.fill();c.restore();
+  const open=0.18+0.82*Math.abs(flap),hind=0.18+0.82*Math.abs(Math.sin(Math.asin(Math.max(-1,Math.min(1,flap)))-0.25));
+  [-1,1].forEach(d=>{
+    c.save();c.scale(d*hind,1);monarchWing(c,false);c.restore();
+    c.save();c.scale(d*open,1);monarchWing(c,true);c.restore();
+  });
+  /* body: thorax with white dots, slim abdomen, clubbed antennae */
+  c.fillStyle='#0d0705';c.beginPath();c.ellipse(0,-6,4.2,8,0,0,7);c.fill();c.beginPath();c.ellipse(0,14,3,15,0,0,7);c.fill();
+  c.fillStyle='#fff';[[-1.8,-9],[1.8,-9],[-2,-3],[2,-3],[0,-12]].forEach(([px,py])=>{c.beginPath();c.arc(px,py,1,0,7);c.fill()});
+  c.strokeStyle='#0d0705';c.lineWidth=1.4;c.beginPath();c.moveTo(-1.5,-13);c.quadraticCurveTo(-6,-26,-11,-30);c.moveTo(1.5,-13);c.quadraticCurveTo(6,-26,11,-30);c.stroke();
+  c.fillStyle='#0d0705';c.beginPath();c.arc(-11,-30,2,0,7);c.arc(11,-30,2,0,7);c.fill();
+  c.restore();
+}
+/* a few sparkles trail behind each butterfly */
+function sparkle(c,x,y,r,a){c.save();c.globalAlpha=a;c.fillStyle='#fff8e0';c.beginPath();c.moveTo(x,y-r);c.quadraticCurveTo(x,y,x+r*0.3,y);c.quadraticCurveTo(x,y,x,y+r);c.quadraticCurveTo(x,y,x-r*0.3,y);c.quadraticCurveTo(x,y,x,y-r);c.fill();c.restore()}
+function drawWinter(c,t){
+  const col=S.colors;
+  if(decoOn('escarcha')){
+    c.globalAlpha=0.85+0.15*Math.sin(t*0.8);c.drawImage(frostSprite(),0,0,W,H);c.globalAlpha=1;
+    c.save();c.strokeStyle='rgba(235,250,255,.55)';c.lineWidth=2;
+    [[0,H,-0.9],[W,H,-2.25],[0,GRECA_H+40,0.6],[W,GRECA_H+40,2.55]].forEach(([x,y,a],k)=>frostCrystal(c,x,y,120+18*Math.sin(t*0.5+k),a,3));
+    c.restore();
+  }
+  if(decoOn('escenario')){c.globalAlpha=0.95;c.drawImage(sceneSprite(),0,H-SCENE_H);c.globalAlpha=1}
+  if(decoOn('nieve')){
+    for(let i=0;i<70;i++){
+      const sp=40+hash(i*1.3)*90,x0=hash(i*7.7)*W,y=((t*sp+hash(i*3.9)*H)%(H+60))-30,x=x0+Math.sin(t*0.9+i)*24;
+      const big=i%9===0;
+      if(big)snowflake(c,x,y,14+hash(i)*10,t*0.6+i,0.9);
+      else{c.fillStyle=`rgba(245,252,255,${0.55+0.4*hash(i*2.1)})`;c.beginPath();c.arc(x,y,1.8+hash(i*4.4)*3.2,0,7);c.fill()}
+    }
+  }
+  if(decoOn('monarcas')){
+    for(let i=0;i<3;i++){
+      const sp=60+i*22,dir=i%2?-1:1,span=W+360,ph=(t*sp+i*420),p=(ph%span)-180,x=dir>0?p:W-p;
+      const yf=tt=>(decoOn('greca')?340:260)+i*95+Math.sin(tt*1.3+i*2)*55+Math.sin(tt*3.1+i)*12;
+      for(let k=1;k<=5;k++){const tt=t-k*0.09,pp=((tt*sp+i*420)%span)-180,xx=dir>0?pp:W-pp;sparkle(c,xx-dir*8,yf(tt)+6,7-k,0.6-k*0.1)}
+      monarch(c,x,yf(t),1.7,Math.sin(t*14+i*1.7),dir*0.3+Math.sin(t*2+i)*0.12,t,i);
+    }
+  }
+  if(decoOn('greca')){
+    const img=grecaSprite();c.drawImage(img,0,0);
+    /* frost glint sweeping across the band */
+    const gx=((t*260)%(W+600))-300;
+    c.save();c.globalCompositeOperation='lighter';const gl=c.createLinearGradient(gx-120,0,gx+120,0);gl.addColorStop(0,'rgba(255,255,255,0)');gl.addColorStop(0.5,'rgba(220,245,255,.45)');gl.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle=gl;c.fillRect(gx-120,0,240,GRECA_H);c.restore();
+  }
+}
 function drawDecor(c,t){
   if(!season())return;
+  if(prefs.theme==='invierno'){drawWinter(c,t);return}
   const col=S.colors,pic=decoOn('picado');
   if(decoOn('clouds')){
     const d=stormLevel(t),P=5.5,u=t-Math.floor(t/P)*P,flash=d>0.35&&((u<0.12)||(u>0.2&&u<0.3));
@@ -860,6 +1183,7 @@ function staticKey(t){
   return 'c'+i;
 }
 function compose(c,v,t,scale,withVideo=true,cache=null){
+  S.fit=fitMode(v);
   c.setTransform(scale,0,0,scale,0,0);
   if(withVideo){c.fillStyle='#000';c.fillRect(0,0,W,H);drawCover(c,v)}else c.clearRect(0,0,W,H);
   drawDecor(c,t);
@@ -939,7 +1263,7 @@ async function exportVideo(){
 }
 let lastUrl=null;
 function showResult(blob,fname,ext){
-  saveHistory(true);
+  saveHistory(true);markVerseUsed();
   if(lastUrl)URL.revokeObjectURL(lastUrl);lastUrl=URL.createObjectURL(blob);
   $('#rcv').hidden=true;$('#prog').hidden=true;$('#xwrap').hidden=true;const v=$('#result');v.hidden=false;v.src=lastUrl;
   $('#ovTitle').textContent='¡Listo!';
@@ -961,8 +1285,10 @@ $('#go').addEventListener('click',exportVideo);
 
 if(!S.colors)rollColors();
 window.addEventListener('resize',requestDraw);
-renderSeason();S.type=suggestType();renderTypes();buildDatalists();renderGroups();paintColors();renderExs();
+applyCult();renderSeason();S.type=suggestType();renderTypes();buildDatalists();renderGroups();paintColors();renderExs();
 if(document.fonts)document.fonts.ready.then(requestDraw);
-window.__p53={S,V,addEx,prefs,compose,renderExs};
+window.__p53={S,V,addEx,prefs,compose,renderExs,monarch};
 })();
 </script>
+
+</body></html>
