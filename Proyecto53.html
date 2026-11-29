@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@600;800&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@600;800&family=Caveat:wght@700&family=Barlow:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: one mobile column. A sticky live preview (video + titles as they will be burned in) sits on top; training, exercises, message and options scroll under it; sticky "Exportar" bar. Single dark gym-floor theme on purpose. */
 :root{
@@ -629,6 +629,8 @@ function drawExercise(c,t){
   c.restore();
 }
 const lift=()=>decoOn('altar')?150:decoOn('escenario')?130:0;
+/* caption strip under the mural that holds the verse (only when the verse and the scenery are both on) */
+const plaqueH=()=>cultOn()&&prefs.verse!=='0'&&decoOn('escenario')?140:0;
 function drawFooter(c,t){
   const verse=cultOn()&&prefs.verse!=='0'?curVerse():null;
   const m=verse?verse.join(' '):(prefs.motiv||'').trim();if(!m)return;
@@ -638,7 +640,15 @@ function drawFooter(c,t){
   let fs=72,lines=[m];c.font=`800 ${fs}px ${DISP}`;
   if(verse)lines=verse.slice();
   if(verse||c.measureText(m).width>fw){if(!verse)lines=wrap2(c,m,fw);while(fs>44&&Math.max(...lines.map(l=>c.measureText(l).width))>fw){fs-=2;c.font=`800 ${fs}px ${DISP}`}}
-  const lh=fs*1.02,base=H-(decoOn('escenario')&&!decoOn('altar')?175:230+lift())-(lines.length-1)*lh;
+  if(verse&&plaqueH()){
+    /* handwritten verse, 20% smaller, set in the strip at the foot of the mural */
+    const HAND='Caveat, "Segoe Script", "Comic Sans MS", cursive';let hs=58;c.font=`700 ${hs}px ${HAND}`;
+    while(hs>36&&Math.max(...lines.map(l=>c.measureText(l).width))>W-100){hs-=2;c.font=`700 ${hs}px ${HAND}`}
+    const lh2=hs*1.0,y0=H-plaqueH()/2-((lines.length-1)*lh2)/2+hs*0.32;
+    lines.forEach((l,j)=>outlined(c,l,W/2,y0+j*lh2,S.colors.a,5));
+    c.restore();return;
+  }
+  const lh=fs*1.02,base=H-230-lift()-(lines.length-1)*lh;
   lines.forEach((l,j)=>outlined(c,l,W/2,base+j*lh,verse?S.colors.a:'#ffffff',12));
   c.restore();
 }
@@ -1137,7 +1147,9 @@ function drawWinter(c,t){
     [[0,H,-0.9],[W,H,-2.25],[0,GRECA_H+40,0.6],[W,GRECA_H+40,2.55]].forEach(([x,y,a],k)=>frostCrystal(c,x,y,120+18*Math.sin(te*0.5+k),a,3));
     c.restore();
   }
-  if(decoOn('escenario')){c.globalAlpha=0.95;c.drawImage(sceneSprite(),0,H-SCENE_H);c.globalAlpha=1}
+  if(decoOn('escenario')){const ph=plaqueH();c.globalAlpha=0.95;c.drawImage(sceneSprite(),0,H-SCENE_H-ph);c.globalAlpha=1;
+    if(ph){const gr=c.createLinearGradient(0,H-ph,0,H);gr.addColorStop(0,'#0b1a24');gr.addColorStop(1,'#05090e');c.fillStyle=gr;c.fillRect(0,H-ph,W,ph);
+      c.fillStyle=cult().line;c.fillRect(0,H-ph,W,4);c.fillStyle='rgba(255,255,255,.08)';c.fillRect(0,H-ph+6,W,1)}}
   if((decoOn('nieve')||decoOn('escarcha'))&&Math.abs(t-m)<0.45){c.save();c.globalCompositeOperation='lighter';c.fillStyle=`rgba(200,235,255,${0.22*(1-Math.abs(t-m)/0.45)})`;c.fillRect(0,0,W,H);c.restore()}
   if(decoOn('nieve')){
     for(let i=0;i<70;i++){
@@ -1296,7 +1308,7 @@ async function exportVideo(){
   $('#ovTitle').textContent='Exportando '+(S.title||'video');$('#ovMsg').textContent='Preparando…';
   $('#ovBtns').replaceChildren(el('button',{class:'btn',onclick:()=>{my.cancel=true}},'Cancelar'));
   let wl=null;try{wl=await navigator.wakeLock?.request('screen')}catch(err){}
-  try{await Promise.all([document.fonts.load('800 150px "Saira Extra Condensed"'),document.fonts.load('700 44px Barlow'),document.fonts.load('600 58px Barlow')])}catch(err){}
+  try{await Promise.all([document.fonts.load('800 150px "Saira Extra Condensed"'),document.fonts.load('700 58px Caveat'),document.fonts.load('700 44px Barlow'),document.fonts.load('600 58px Barlow')])}catch(err){}
   /* A separate, visible copy of the video feeds the export: phones stop decoding a video that is covered by another screen. */
   const XV=document.createElement('video');XV.playsInline=true;XV.preload='auto';XV.src=S.url;
   $('#xwrap').replaceChildren(XV,el('span',{},'Original'));
