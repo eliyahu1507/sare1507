@@ -350,7 +350,7 @@ td.num,th.num{text-align:right}
           <select class="main-input" id="acc-fecha" style="width:100%"></select>
           <p class="hint" id="acc-fecha-info"></p>
           <label class="lbl" for="acc-lugar">Lugar de entrega</label>
-          <select class="main-input" id="acc-lugar" style="width:100%"><option value="">Sede del operativo (lo normal)</option><option value="CABB COACALCO">CABB Coacalco</option><option value="CABB ECATEPEC">CABB Ecatepec</option><option value="REZAGO">Fecha de rezago (otra sede)</option></select>
+          <select class="main-input" id="acc-lugar" style="width:100%"><option value="">Sede del operativo (lo normal)</option><option value="SARE LAS AMÉRICAS (OFICINA)">SARE Las Américas (oficina)</option><option value="CABB COACALCO">CABB Coacalco</option><option value="DEPORTIVO LAS AMÉRICAS (REZAGO)">Deportivo Las Américas (rezago)</option></select>
           <p class="hint" id="acc-lugar-info"></p>
           <label class="lbl">Elige tu función: se descargan los convocados y empiezas</label>
           <div class="roles" id="acc-roles">
@@ -401,6 +401,8 @@ td.num,th.num{text-align:right}
       <div class="card-b" style="padding-bottom:0"><div id="b-corte-av"></div></div>
       <div class="tabla"><table><thead><tr><th>CCT</th><th class="num">Deben quedar</th><th class="num">Contadas</th><th class="num">Dif.</th><th></th></tr></thead><tbody id="b-corte"></tbody></table></div>
       <div class="card-b"><input class="main-input" id="b-corte-nota" placeholder="Nota del corte (opcional)" style="width:100%"><button class="btn prim full" id="b-corte-guardar">Guardar corte en la hoja</button><p class="hint" id="b-corte-msg"></p></div></div>
+    <div class="card"><div class="card-h"><span class="e">🔁</span><div><h2>Rezago</h2><small>Lista de pendientes por CCT para avisar a los planteles</small></div></div>
+      <div class="card-b"><div class="inc-btns"><button class="btn ok full" data-pend-xls style="margin-top:0">📊 Excel de pendientes por CCT</button></div><p class="hint" data-pend-msg></p></div></div>
     <div class="card"><div class="card-h"><span class="e">🏷️</span><div><h2>Etiquetas de las cajas</h2><small>Una por día, con las CCT que se atienden</small></div></div>
       <div class="card-b etq-btn"><button class="btn borde" data-etq="todas">🖨️ Imprimir las etiquetas de todos los días</button><button class="btn borde" data-etq="dia">🖨️ Solo la de este día</button></div></div>
   </section>
@@ -445,6 +447,9 @@ td.num,th.num{text-align:right}
     <div class="card"><div class="card-h"><span class="e">📊</span><div><h2>Avance y cuadre</h2><small id="s-act">—</small></div></div>
       <div class="card-b"><button class="btn prim full" id="s-actualizar" style="margin-top:0">Actualizar</button></div></div>
     <div class="kpis" id="s-kpis"></div><div id="s-inc-alerta"></div><div id="s-sede"></div>
+    <div class="card" id="s-rez-card"><div class="card-h"><span class="e">🔁</span><div><h2>Rezago por sede</h2><small>Entregas después del operativo principal por sede · pendientes por CCT</small></div></div>
+      <div class="card-b"><div class="inc-btns"><button class="btn prim full" id="s-rez-act" style="margin-top:0">🔄 Ver rezago (actualiza la pestaña Rezago)</button><button class="btn ok full" data-pend-xls>📊 Excel de pendientes por CCT (avisar a planteles)</button></div>
+        <p class="hint" data-pend-msg></p><div id="s-rez"></div></div></div>
     <div class="card"><div class="card-h"><span class="e">🚨</span><div><h2>Incidencias <span id="s-n-inc"></span></h2><small>Reimpresión de contrato y entregas cruzadas · pestaña Incidencias de la hoja</small></div></div>
       <div class="card-b"><div class="inc-btns" style="margin-bottom:10px"><button class="btn inc-r full" id="s-inc-r">📝 Registrar reimpresión de contrato</button><button class="btn inc-c full" id="s-inc-c">🔴 Registrar entrega cruzada</button></div>
         <div id="s-inc"><div class="vacio">Toca Actualizar para ver las incidencias.</div></div>
@@ -516,7 +521,7 @@ td.num,th.num{text-align:right}
 // ════════════════════════════════════════════════════════════
 //  CONFIGURACIÓN
 // ════════════════════════════════════════════════════════════
-const APP_VERSION = '21-nov-26 C';
+const APP_VERSION = '30-nov-26 B';
 const URL_ENTREGA = 'https://script.google.com/macros/s/AKfycby_6w6m64N4YswzV3ucfxX9njQYE1EPjiJXoAM8sZfLj2y3iNoIO4Mjy5bvP7zXoRULZA/exec';
 const CLAVE_APP = 'sare1507-0803a849ee47';
 // Supervisores base (siempre). Los demás permisos (supervisor, búsqueda) vienen de la pestaña Usuarios de la hoja al entrar con la clave.
@@ -634,7 +639,8 @@ const loginMio = () => !!(LOGIN && SES && String(SES.cupo || '').replace(/\D/g, 
 const esSupervisor = () => !!(USUARIO && (SUPERVISORES[cupoUsr()] || (loginMio() && LOGIN.admin)));
 const esBusqueda = () => !!(USUARIO && (SUPERVISORES[cupoUsr()] || (loginMio() && (LOGIN.busqueda || LOGIN.admin))));
 const rolPermitido = rol => rol === 'SUPERVISOR' ? esSupervisor() : rol === 'BUSQUEDA' ? esBusqueda() : true;
-const kPaq = f => 'ent_paq_' + f, kEst = f => 'ent_est_' + f, kLog = () => 'ent_log_' + (SES ? SES.fecha + '_' + SES.rol : '');
+const dk = f => f + (SES && SES.rezago ? '_R' : '');   // 30-nov: en rezago la lista del día es otra (todas las pendientes)
+const kPaq = f => 'ent_paq_' + dk(f), kEst = f => 'ent_est_' + dk(f), kLog = () => 'ent_log_' + (SES ? SES.fecha + '_' + SES.rol : '');
 
 // ════════════════════════════════════════════════════════════
 //  COMUNICACIÓN CON LA HOJA CENTRAL
@@ -643,7 +649,7 @@ async function llamar(payload, ms) {
   const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 20000);
   try {
     const cuerpo = Object.assign({ clave: CLAVE_APP, claveOp: SES ? SES.claveOp : '', op: SES ? SES.op : '', cupo: USUARIO ? USUARIO.CUPO : '',
-      rol: SES ? SES.rol : '', mesa: SES ? SES.mesa : '', fecha: SES ? SES.fecha : '', version: APP_VERSION }, payload);
+      rol: SES ? SES.rol : '', mesa: SES ? SES.mesa : '', fecha: SES ? SES.fecha : '', lugar: SES ? SES.lugar || '' : '', rezago: SES && SES.rezago ? 1 : 0, version: APP_VERSION }, payload);
     let r;
     try { r = await fetch(URL_ENTREGA, { method: 'POST', body: JSON.stringify(cuerpo), signal: ctrl.signal, redirect: 'follow' }); }
     catch (e) { if (ctrl.signal.aborted) { const x = new Error('La hoja tardó más de ' + Math.round((ms || 20000) / 1000) + ' s en responder (mucha carga o mala señal)'); x.tarde = true; throw x; } throw new Error('Sin conexión con la hoja'); }
@@ -682,10 +688,10 @@ function armarPaquete(p) {
     const r = { t: String(f[ix.TARJETA] || ''), c: String(f[ix.CURP] || ''), n: f[ix.NOMBRE], cct: f[ix.CCT], esc: f[ix.ESCUELA], mun: f[ix.MUNICIPIO], rec: f[ix.RECEPCION], prog: f[ix.PROGRAMA], id: f[ix.ID],
       caja: f[ix.CAJA] || '', cons: f[ix.CONSECUTIVO] || '' };
     r.hom = (H[r.t] || []).map(a => ({ t: String(a[0] || ''), c: a[1], cct: a[2], f: a[3], caja: a[4], cons: a[5], mun: a[6] }));
-    r.nn = norm(r.n);
+    r.nn = norm(r.n); r.ub = (p.ubicacion || {})[r.t] || null;
     if (r.t) byT[r.t] = r; if (r.c) byC[r.c] = r; lista.push(r);
   });
-  return { fecha: p.fecha, lista, byT, byC };
+  return { fecha: p.fecha, lista, byT, byC, rezago: !!p.rezago };
 }
 function armarIndice(j) { if (!j || !j.h) return null; const m = new Map(); j.h.split(',').forEach((h, i) => m.set(h, i)); return { m, fechas: j.fechas, ccts: j.ccts, f: j.f, c: j.c, r: j.r }; }
 async function buscarEnIndice(curp) {
@@ -698,7 +704,7 @@ async function buscarEnIndice(curp) {
 // 21-nov: si el celular no tuvo espacio para guardar algo, se conserva en memoria mientras la app esté abierta
 const MEM = { paq: {}, idx: null };
 function cargarLocal() {
-  const p = lsGet(kPaq(SES.fecha), null) || MEM.paq[SES.fecha];
+  const p = lsGet(kPaq(SES.fecha), null) || MEM.paq[dk(SES.fecha)];
   if (!p) return false;
   PAQ = armarPaquete(p);
   const e = lsGet(kEst(SES.fecha), null);
@@ -711,7 +717,7 @@ function cargarLocal() {
 // lo que hicieron los demás llega solo con la sincronización (cada 8 s, solo los cambios).
 // 21-nov: basta con la lista del día bajada hoy. El calendario completo (índice), si faltara, se baja en segundo plano sin detener a nadie.
 function datosLocalesListos(fecha) {
-  const p = lsGet(kPaq(fecha), null) || MEM.paq[fecha];
+  const p = lsGet(kPaq(fecha), null) || MEM.paq[dk(fecha)];
   return !!(p && p._ts && new Date(p._ts).toDateString() === new Date().toDateString());
 }
 async function asegurarIndice() {
@@ -723,9 +729,9 @@ function guardarLog() { if (LOG.length > 500) LOG = LOG.slice(-500); lsSet(kLog(
 async function descargar(fecha) {
   let n = 0; const listo = x => { cargaPaso(++n === 1 ? '✅ 1 de 2 listo · falta poco…' : '✅ Datos descargados · guardando en el celular…'); return x; };
   cargaPaso('Convocados del día y calendario completo (2 partes)…');
-  const [p, ix] = await Promise.all([llamar({ accion: 'paquete', fecha }, 45000).then(listo), llamar({ accion: 'indice' }, 45000).then(listo).catch(() => null)]);
-  p._ts = Date.now(); MEM.paq = { [fecha]: p }; if (ix) MEM.idx = ix;                       // cuándo se bajó: si es de hoy, cambiar de función no vuelve a descargar
-  Object.keys(localStorage).forEach(k => { if (/^ent_(paq|est)_/.test(k) && !k.endsWith(fecha)) lsDel(k); });
+  const [p, ix] = await Promise.all([llamar({ accion: 'paquete', fecha, rezago: SES && SES.rezago ? 1 : 0 }, 60000).then(listo), llamar({ accion: 'indice' }, 45000).then(listo).catch(() => null)]);
+  p._ts = Date.now(); MEM.paq = { [dk(fecha)]: p }; if (ix) MEM.idx = ix;                       // cuándo se bajó: si es de hoy, cambiar de función no vuelve a descargar
+  Object.keys(localStorage).forEach(k => { if (/^ent_(paq|est)_/.test(k) && !k.endsWith(dk(fecha))) lsDel(k); });
   if (!lsSet(kPaq(fecha), p)) toast('El celular no tiene espacio para guardar la lista: funcionará solo con señal', true);
   if (!lsGet(kEst(fecha), null)) lsSet(kEst(fecha), { est: p.estados || {}, cursor: p.cursor || 1 });
   else { const e = lsGet(kEst(fecha)); Object.assign(e.est, p.estados || {}); lsSet(kEst(fecha), e); }
@@ -820,7 +826,7 @@ function pintarStats() {
   let ent = 0, rec = 0;
   PAQ.lista.forEach(r => { if (r.rec === 'RECIBIDA') rec++; const x = EST[r.t]; if (x && x.e === E.ENTREGADA) ent++; });
   $('stats').hidden = false;
-  $('st-conv').textContent = fmt(PAQ.lista.length); $('st-ent').textContent = fmt(ent);
+  $('st-conv').textContent = fmt(PAQ.lista.length); $('st-ent').textContent = fmt(ent); $('st-conv').nextElementSibling.textContent = SES && SES.rezago ? 'Pendientes al descargar' : 'Convocados hoy';
   $('st-pend').textContent = fmt(rec - ent); $('st-tot').textContent = fmt(LOGIN ? LOGIN.total : 0);
 }
 function pintarMiniCal() {
@@ -963,6 +969,7 @@ function ver(v) {
   document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== 'v-' + v; });
   $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
   refrescarVista();
+  if (v === 'SUPERVISOR' && SES.rezago && !_rez) setTimeout(verRezago, 1500);   // 30-nov
   if (v === 'SUPERVISOR') { if (!_cuadre || _cuadre.fecha !== SES.fecha) actualizarCuadre(); else if (Date.now() - _cuadreT >= AUTO_MS) actualizarCuadre('auto'); else pintarAuto('ok', textoAuto()); }
   const foco = { FILTRO: 'f-inp', BUSQUEDA: 'b-inp', MESA: 'm-inp', CONSULTA: 'c-inp' }[v];
   if (foco && !matchMedia('(pointer:coarse)').matches) setTimeout(() => $(foco).focus(), 50);
@@ -975,9 +982,9 @@ function refrescarVista() {
 }
 function cabecera() {
   $('b-rol').hidden = false; $('b-rol').textContent = ROLES[SES.rol];
-  $('b-dia').hidden = false; $('b-dia').textContent = '📅 ' + fechaLarga(SES.fecha) + (SES.lugar ? ' · 📍 ' + SES.lugar : '');
+  $('b-dia').hidden = false; $('b-dia').textContent = (SES.rezago ? '🔁 REZAGO · ' : '📅 ') + fechaLarga(SES.fecha) + (SES.lugar ? ' · 📍 ' + SES.lugar : '');
   $('h-sub').textContent = SES.op + (SES.fecha !== hoyISO() ? ' · ⚠️ día distinto a hoy' : '');
-  $('pie').textContent = `v${APP_VERSION} · ${PAQ ? fmt(PAQ.lista.length) + ' convocados descargados' : ''}`;
+  $('pie').textContent = `v${APP_VERSION} · ${PAQ ? fmt(PAQ.lista.length) + (SES.rezago ? ' tarjetas pendientes descargadas' : ' convocados descargados') : ''}`;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -993,17 +1000,27 @@ function mostrarAcceso(paso) {
 }
 function prepararPaso2() {
   const sel = $('acc-fecha'), hoy = hoyISO(), dias = (LOGIN && LOGIN.calendario) || [];
-  sel.innerHTML = dias.map(d => `<option value="${d.fecha}">${fechaLarga(d.fecha)} · ${fmt(d.escuelas.reduce((a, e) => a + e.convocados, 0))} convocados</option>`).join('') || '<option value="">No hay fechas en el calendario</option>';
+  // 30-nov: REZAGO = hoy, con todas las tarjetas que faltan por entregar (sin calendario). Se propone cuando hoy no es día del operativo.
+  sel.innerHTML = `<option value="${REZ}">🔁 REZAGO · hoy ${fechaLarga(hoy)} · todas las tarjetas pendientes</option>` +
+    dias.map(d => `<option value="${d.fecha}">${fechaLarga(d.fecha)} · ${fmt(d.escuelas.reduce((a, e) => a + e.convocados, 0))} convocados</option>`).join('');
   // 13-nov: si hoy es día del operativo se propone hoy (antes se quedaba el día de la sesión anterior)
-  sel.value = dias.some(d => d.fecha === hoy) ? hoy : (SES && SES.fecha && dias.some(d => d.fecha === SES.fecha)) ? SES.fecha : ((dias.find(d => d.fecha > hoy) || dias[dias.length - 1] || {}).fecha || '');
+  sel.value = dias.some(d => d.fecha === hoy) ? hoy : (SES && !SES.rezago && SES.fecha && SES.fecha > hoy && dias.some(d => d.fecha === SES.fecha)) ? SES.fecha : (dias.find(d => d.fecha > hoy) && !(SES && SES.rezago) && !dias.some(d => d.fecha < hoy)) ? dias.find(d => d.fecha > hoy).fecha : REZ;
   sel.onchange = infoFecha; infoFecha();
   // 16-nov: en día de operativo lo normal es la sede; fuera del calendario se conserva el último lugar elegido (CABB / rezago)
-  $('acc-lugar').value = dias.some(d => d.fecha === hoy) ? '' : ((SES && SES.lugar) || '');
-  $('acc-lugar').onchange = infoLugar; infoLugar();
+  $('acc-lugar').value = dias.some(d => d.fecha === hoy) ? '' : ((SES && SES.lugar && SEDES.includes(SES.lugar) && SES.lugar) || '');
+  $('acc-lugar').onchange = infoLugar; infoFecha();
   document.querySelectorAll('#acc-roles .rol').forEach(b => { b.disabled = !rolPermitido(b.dataset.rol); b.onclick = () => iniciarRol(b.dataset.rol); });
 }
-function infoLugar() { const l = $('acc-lugar').value; $('acc-lugar-info').textContent = l ? '📍 Las entregas quedarán registradas en ' + $('acc-lugar').selectedOptions[0].textContent + ' (cuentan en el municipio del becario como fuera de operativo).' : ''; }
+const REZ = '__REZAGO__', SEDES = ['SARE LAS AMÉRICAS (OFICINA)', 'CABB COACALCO', 'DEPORTIVO LAS AMÉRICAS (REZAGO)'];
+// 30-nov B: cada sede entrega SUS tarjetas: CABB = Coacalco; deportivo (y SARE si regresan ahí) = Ecatepec
+const SEDE_MUN = { 'CABB COACALCO': 'COACALCO', 'DEPORTIVO LAS AMÉRICAS (REZAGO)': 'ECATEPEC', 'SARE LAS AMÉRICAS (OFICINA)': 'ECATEPEC' };
+const SEDE_PARA = mun => /COACALCO/i.test(mun || '') ? 'CABB COACALCO' : 'DEPORTIVO LAS AMÉRICAS (REZAGO)';
+function infoLugar() { const l = $('acc-lugar').value; if ($('acc-fecha').value === REZ) { $('acc-lugar-info').textContent = !l ? '⚠️ Elige la sede donde estás hoy: cada sede descarga solo SUS tarjetas.' : '📦 Se descargan solo las tarjetas pendientes de ' + (SEDE_MUN[l] === 'COACALCO' ? 'Coacalco' : 'Ecatepec') + ' (las que tiene esta sede).'; return; } $('acc-lugar-info').textContent = l ? '📍 Las entregas quedarán registradas en ' + $('acc-lugar').selectedOptions[0].textContent + ' (cuentan en el municipio del becario como fuera de operativo).' : ''; }
 function infoFecha() {
+  const rz = $('acc-fecha').value === REZ;
+  const o0 = $('acc-lugar').querySelector('option[value=""]'); o0.textContent = rz ? '— Elige tu sede —' : 'Sede del operativo (lo normal)';
+  infoLugar();
+  if (rz) { $('acc-fecha-info').textContent = 'Rezago: se descargan todas las tarjetas que faltan por entregar. Las entregas cuentan aparte del operativo principal, en la sede que elijas.'; return; }
   const d = ((LOGIN && LOGIN.calendario) || []).find(x => x.fecha === $('acc-fecha').value);
   $('acc-fecha-info').textContent = d ? d.escuelas.length + ' escuelas' + (d.fecha !== hoyISO() ? ' · ⚠️ No es la fecha de hoy.' : '') : '';
 }
@@ -1022,8 +1039,12 @@ $('acc-entrar').onclick = async () => {
   finally { $('acc-entrar').disabled = false; cargaOff(); }
 };
 async function iniciarRol(rol, fechaDirecta) {
-  const fecha = fechaDirecta || $('acc-fecha').value;
+  // 30-nov: rezago = hoy + todas las pendientes; la sede es obligatoria
+  const directa = !!fechaDirecta, sel = fechaDirecta || $('acc-fecha').value, rezago = directa ? !!(SES && SES.rezago) : sel === REZ;
+  const fecha = rezago ? (directa ? fechaDirecta : hoyISO()) : sel, lugar = directa ? (SES && SES.lugar) || '' : $('acc-lugar').value || '';
   if (!fecha) { $('acc-msg').textContent = 'No hay día del operativo en el calendario.'; return; }
+  if (rezago && !lugar) { $('acc-msg').textContent = '⚠️ En rezago elige la sede donde estás entregando.'; return; }
+  if (SES && !!SES.rezago !== rezago) { SES.rezago = rezago; }
   if (!rolPermitido(rol)) { $('acc-msg').textContent = '⛔ Esa función es solo para el personal autorizado.'; return; }
   const local = datosLocalesListos(fecha);
   // Con la lista ya en el celular, lo pendiente se sigue enviando en segundo plano (cada movimiento guarda su función); si hay que descargar, primero se envía
@@ -1031,11 +1052,11 @@ async function iniciarRol(rol, fechaDirecta) {
   document.querySelectorAll('#acc-roles .rol').forEach(b => { b.disabled = true; });
   $('acc-msg').textContent = local ? '⚡ Lista del día ya descargada: cambiando de función…' : '⏳ Descargando convocados y calendario…';
   try {
-    SES = Object.assign({}, SES, { rol, mesa: '', fecha, lugar: $('acc-lugar').value || '' });   // en mesa el operador se identifica por su nombre del panel
+    SES = Object.assign({}, SES, { rol, mesa: '', fecha, lugar, rezago });   // en mesa el operador se identifica por su nombre del panel
     if (!local) {
       cargaOn('Descargando la lista del día', '');
       try { await descargar(fecha); }
-      catch (e) { if (e.clave || !(lsGet(kPaq(fecha), null) || MEM.paq[fecha])) throw e; toast('Sin señal: se usa la lista que ya tenía el celular', true); }
+      catch (e) { if (e.clave || !(lsGet(kPaq(fecha), null) || MEM.paq[dk(fecha)])) throw e; toast('Sin señal: se usa la lista que ya tenía el celular', true); }
       finally { cargaOff(); }
     }
     _cuadre = null; _cuadreT = 0;
@@ -1050,7 +1071,7 @@ async function iniciarRol(rol, fechaDirecta) {
 function nuevoDia() {
   const hoy = hoyISO();
   if (!SES || !SES.rol || !SES.claveOp || !LOGIN || SES.fecha === hoy || _vista === 'ACCESO') return false;
-  if (!((LOGIN.calendario || []).some(d => d.fecha === hoy))) return false;
+  if (!SES.rezago && !((LOGIN.calendario || []).some(d => d.fecha === hoy))) return false;
   if (SES.fecha > hoy) return false;                     // alguien preparó un día futuro a propósito
   _vista = 'ACCESO'; mostrarAcceso(2);
   $('acc-msg').textContent = '📅 Es un nuevo día: elige tu función para hoy. Lo de ayer ya quedó guardado' + (COLA.length ? ' (se siguen enviando ' + COLA.length + ' pendientes)' : '') + '.';
@@ -1099,7 +1120,9 @@ function chipEstado(x) {
   const c = { [E.ENTREGADA]: 'c-ok', [E.MESA]: 'c-in', [E.BUSQUEDA]: 'c-av', [E.DEVUELTA]: 'c-mal', [E.REIMP]: 'c-inc', [E.CRUZADA]: 'c-cru', [E.RETENIDA]: 'c-cru' }[x.e] || 'c-gr';
   return `<span class="chip ${c}">${esc(x.e === E.DEVUELTA ? 'NO ENTREGADA' : x.e === E.REIMP ? 'REIMPRESIÓN' : x.e)}</span>`;
 }
-function datos(r, xl) { if (r.hom && r.hom.length) avisarHom(r); return `<div class="n">${esc(r.n)} ${chipHom(r)}</div><p>${esc(r.c)}</p>${cctLinea(r, xl)}${bloqueHom(r)}`; }
+function datos(r, xl) { if (r.hom && r.hom.length) avisarHom(r); return `<div class="n">${esc(r.n)} ${chipHom(r)}</div><p>${esc(r.c)}</p>${cctLinea(r, xl)}${bloqueUb(r)}${bloqueHom(r)}`; }
+// 30-nov: la tarjeta salió del resguardo de la SARE (traspaso a otra sede)
+const bloqueUb = r => r && r.ub ? `<div class="hom-box" style="background:#FFF4E0;border-color:#E08A00;color:#6B4000"><b>🚚 Esta tarjeta NO está en el resguardo de la SARE:</b> está en <b>${esc(r.ub.destino)}</b> (traspaso ${esc(r.ub.folio)}${r.ub.estatus === 'EN TRÁNSITO' ? ', en camino' : ''}).${SES && SES.lugar && SES.lugar === r.ub.destino ? ' Búscala en las cajas de esta sede.' : ' Canaliza al becario a esa sede o pide que la regresen.'}</div>` : '';
 // 16-nov: HOMÓNIMOS como en el operativo Rita Cetina: marca roja, los datos de los otros y alerta de voz
 const chipHom = r => r && r.hom && r.hom.length ? '<span class="chip c-hom">⚠️ HOMÓNIMO</span>' : '';
 const fCorta = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : 'sin fecha';
@@ -1134,12 +1157,13 @@ async function nombreEnNominal(q) {
   try { return await llamar({ accion: 'nombre', q }, 25000); } catch (e) { return null; }
 }
 function listaNominal(boxId, j, q, fn) {
-  $(boxId).innerHTML = `<div class="res aviso"><div class="t">⚠️ No es de los convocados del ${esc(fechaLarga(SES.fecha))}</div><p>Encontré ${j.lista.length}${j.lista.length >= 15 ? ' o más' : ''} en el nominal con ese nombre. Toca para ver su fecha:</p></div>` +
+  $(boxId).innerHTML = `<div class="res aviso"><div class="t">⚠️ No es de ${esc(delDia())}</div><p>Encontré ${j.lista.length}${j.lista.length >= 15 ? ' o más' : ''} en el nominal con ese nombre. Toca para ver su fecha:</p></div>` +
     j.lista.map((r, k) => `<button class="it" data-k="${k}"><div><div class="nm">${marcar(r.nombre, q)}</div><div class="sub">${esc(r.curp)} · ${r.recepcion === 'RECIBIDA' ? (r.fechaTexto ? '📅 ' + esc(r.fechaTexto) : 'sin fecha') : 'TARJETA NO RECIBIDA'}</div>${cctHtml(r.cct)}</div><span class="chip c-av">OTRO DÍA</span></button>`).join('');
   $(boxId).querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { $(boxId).innerHTML = ''; fn(j.lista[+b.dataset.k].curp); });
 }
-const msgSinNombre = (texto, j) => !j ? `No está en los convocados del ${esc(fechaLarga(SES.fecha))} y no se pudo buscar en los demás días (sin señal). Usa la CURP.`
-  : j.corto ? `No está en los convocados del ${esc(fechaLarga(SES.fecha))}. Para buscar en los demás días escribe nombre y al menos un apellido, o usa la CURP.`
+const delDia = () => SES && SES.rezago ? 'las tarjetas pendientes de rezago' : 'los convocados del ' + fechaLarga(SES.fecha);
+const msgSinNombre = (texto, j) => !j ? `No está en ${esc(delDia())} y no se pudo buscar en los demás días (sin señal). Usa la CURP.`
+  : j.corto ? `No está en ${esc(delDia())}. Para buscar en los demás días escribe nombre y al menos un apellido, o usa la CURP.`
   : `No encontré "${esc(texto)}" en todo el nominal. Revisa cómo se escribe o usa la CURP.`;
 function listaCoincidencias(boxId, l, q, fn) {
   $(boxId).innerHTML = `<p class="hint" style="margin:10px 0 6px">${l.length} coincidencia(s) en los convocados del día. Toca para revisar:</p>` +
@@ -1181,6 +1205,10 @@ async function filtrar(texto) {
     html = `<div class="res mal"><div class="t">⛔ NO ESTÁ EN EL NOMINAL DE ESTE OPERATIVO</div><p>${hist && (hist.seguro || (hist.posibles && hist.posibles.length)) ? 'No tiene tarjeta en este operativo.' : 'No hay tarjeta para esta CURP en este operativo. Regrésale la CURP y avisa al supervisor (no se busca por nombre).'}</p>${avisoEdad(curp)}</div>${htmlHistorial(hist)}`;
   }
   else if (!j.recibida) { motivo = 'TARJETA NO RECIBIDA'; html = `<div class="res mal"><div class="t">⛔ SU TARJETA NO LLEGÓ</div>${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}${avisoEdad(curp)}</div>`; }
+  else if (SES.rezago && SEDE_MUN[SES.lugar] && String(j.municipio || '').toUpperCase().indexOf(SEDE_MUN[SES.lugar]) < 0) { motivo = 'OTRA SEDE: ' + SEDE_PARA(j.municipio);
+    html = `<div class="res mal"><div class="t">📍 SU TARJETA SE ENTREGA EN ${esc(SEDE_PARA(j.municipio))}</div>${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}<p>Es de <b>${esc(nomMun(j.municipio || ''))}</b>: su tarjeta está en esa sede, no aquí. Indícale que acuda allá de 9:00 a 17:00 h.</p></div>`; }
+  else if (SES.rezago) { motivo = 'YA ENTREGADA';   // 30-nov: en rezago se descargan TODAS las pendientes: si no está, ya se entregó
+    html = `<div class="res mal"><div class="t">⛔ SU TARJETA YA SE ENTREGÓ</div>${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}<p>Ya no está entre las tarjetas pendientes. En <b>Consultar</b> ves quién la entregó y cuándo.</p></div>`; }
   else { motivo = 'OTRA FECHA: ' + (j.fecha ? fechaLarga(j.fecha) : 'sin fecha');
     html = `<div class="res mal"><div class="t">⛔ CONVOCADO PARA OTRA FECHA</div><div class="fecha-big">📅 ${esc(j.fecha ? fechaLarga(j.fecha).toUpperCase() : 'AÚN SIN FECHA')}${j.cita ? ' · ' + esc(j.cita) + ' H' : ''}</div>${j.sede ? `<p><b>📍 ${esc(j.sede)}</b></p>` : ''}${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}<p class="hint" style="color:inherit">Dile qué día le toca y regrésale la CURP.</p></div>`; }
   if (cambio.length) html = htmlCambio(cambio, curp, true) + html;
@@ -1206,7 +1234,7 @@ function evaluarFiltro(r, nota) {
 }
 function pintarFiltro() {
   const ok = LOG.filter(l => l.tipo === 'ok').length, mal = LOG.filter(l => l.tipo === 'mal').length;
-  $('f-kpis').innerHTML = kpi(PAQ.lista.length, 'Convocados hoy') + kpi(ok, 'Pasaron (yo)') + kpi(mal, 'Regresadas (yo)');
+  $('f-kpis').innerHTML = kpi(PAQ.lista.length, SES.rezago ? 'Pendientes' : 'Convocados hoy') + kpi(ok, 'Pasaron (yo)') + kpi(mal, 'Regresadas (yo)');
   $('f-log').innerHTML = LOG.slice(-15).reverse().map(l => `<div class="it"><div><div class="nm">${esc(l.n)}</div><div class="sub">${esc(l.h.slice(0, 5))} · ${esc(l.txt)}</div></div><span class="chip ${l.tipo === 'ok' ? 'c-ok' : 'c-mal'}">${l.tipo === 'ok' ? 'PASA' : 'NO'}</span></div>`).join('') || '<div class="vacio">Aún no hay consultas.</div>';
 }
 
@@ -1227,7 +1255,7 @@ async function buscarTarjeta(texto) {
   const t = limpiarTarjeta(texto);
   if (!tarjetaValida(t)) { box.innerHTML = `<div class="res mal"><div class="t">Lectura no válida</div><p>No es un número de tarjeta de 16 dígitos. Vuelve a escanear.</p></div>`; beep(false); return; }
   const r = PAQ.byT[t], x = r ? EST[t] : null;
-  if (!r) { box.innerHTML = `<div class="res mal"><div class="t">⛔ ESTA TARJETA NO ES DE HOY</div><p>…${esc(t.slice(-8))}: no está en los convocados de este día. Regrésala a su CCT.</p></div>`; beep(false); vibrar([200, 80, 200]); return; }
+  if (!r) { box.innerHTML = SES.rezago ? `<div class="res mal"><div class="t">⛔ NO ESTÁ ENTRE LAS PENDIENTES</div><p>…${esc(t.slice(-8))}: ya se entregó o no es de este nominal. Revísala en Consultar.</p></div>` : `<div class="res mal"><div class="t">⛔ ESTA TARJETA NO ES DE HOY</div><p>…${esc(t.slice(-8))}: no está en los convocados de este día. Regrésala a su CCT.</p></div>`; beep(false); vibrar([200, 80, 200]); return; }
   if (x && x.e === E.ENTREGADA) { box.innerHTML = `<div class="res mal"><div class="t">⛔ YA SE ENTREGÓ</div>${datos(r)}<p>${textoEstado(x)}</p></div>`; beep(false); vibrar([200, 80, 200]); return; }
   if (esInc(x)) { box.innerHTML = bloqueInc(r, x); beep(false); vibrar([200, 80, 200]); return; }
   if (x && x.e === E.MESA) { yaEnMesa(r, x); return; }
@@ -2003,7 +2031,7 @@ function pintarSupervisorLocal() {
   const pct = c.rec ? Math.round(c.ent * 100 / c.rec) : 0;
   // 14-nov: "en mesa/canasta" y "en búsqueda" son PARTE de las sin entregar (no se suman): se muestran como dato informativo debajo
   $('s-kpis').style.gridTemplateColumns = 'repeat(2,minmax(0,1fr))';
-  $('s-kpis').innerHTML = kpi(c.conv, 'Convocados') + kpi(c.ent, 'Entregadas · ' + pct + '%') +
+  $('s-kpis').innerHTML = kpi(c.conv, SES.rezago ? 'Pendientes al descargar · ' + (SEDE_MUN[SES.lugar] === 'COACALCO' ? 'Coacalco' : 'Ecatepec') : 'Convocados') + kpi(c.ent, (SES.rezago ? 'Entregadas desde que descargaste · ' : 'Entregadas · ') + pct + '%') +
     `<div class="kpi" style="grid-column:1/-1"><b>${fmt(c.rec - c.ent)}</b><small>Sin entregar (en resguardo)</small>
       <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #E5D9DE;font-size:.8rem;color:#666">De ellas: <b style="display:inline;font-size:.92rem">${fmt(c.mesa)}</b> estaban en mesa/canasta · <b style="display:inline;font-size:.92rem">${fmt(c.bus)}</b> en búsqueda${c.dev ? ` · <b style="display:inline;font-size:.92rem">${fmt(c.dev)}</b> quitadas por corrección` : ''}${c.rei ? ` · <b style="display:inline;font-size:.92rem;color:#8A3B00">${fmt(c.rei)}</b> en reimpresión` : ''}${c.cru ? ` · <b style="display:inline;font-size:.92rem;color:#C62828">${fmt(c.cru)}</b> entregas cruzadas` : ''}</div></div>`;
   if (_cuadre) pintarCuadre();
@@ -2127,6 +2155,183 @@ function textoCierre(c) {
   L.push('   *TOTAL: ' + fmt(c.entregadasSede) + (hayFis ? ' / ' + fmt(totFis) : '') + '*', '');
   L.push('_Datos de la hoja a las ' + horaAhora() + ' · ' + (USUARIO && USUARIO.NOMBRE ? USUARIO.NOMBRE : 'Supervisor') + '_');
   return L.join('\n');
+}
+// ════════════════════════════════════════════════════════════
+//  30-nov: REZAGO · TRASPASOS ENTRE SEDES · PENDIENTES POR CCT
+// ════════════════════════════════════════════════════════════
+// Las tarjetas se resguardan en la SARE. Coacalco se atiende en el CABB Coacalco; Ecatepec en la SARE (y en el deportivo si se abre).
+const SEDE_DE = mun => SEDE_PARA(mun);
+const HORARIO_REZ = 'de 9:00 a 17:00 h';
+const ES_INC = e => e === E.REIMP || e === E.CRUZADA || e === E.RETENIDA;
+let _pend = null, _pendT = 0;
+async function traerPendientes(fresco) {
+  if (!fresco && _pend && Date.now() - _pendT < 120000) return _pend;
+  const j = await llamarPesado({ accion: 'pendientes' }, 90000);
+  const ix = {}; j.cols.forEach((c, i) => { ix[c] = i; });
+  _pend = j.filas.map(f => ({ cct: f[ix.CCT], esc: f[ix.ESCUELA], mun: f[ix.MUNICIPIO], prog: f[ix.PROGRAMA], n: f[ix.BECARIO], c: f[ix.CURP], t: String(f[ix.TARJETA] || ''),
+    caja: f[ix.CAJA], cons: f[ix.CONSECUTIVO], dia: f[ix['DÍA DE ATENCIÓN']], e: f[ix.ESTADO], d: f[ix.DETALLE], fuera: f[ix['FUERA DEL RESGUARDO']] }));
+  _pend.generado = j.generado; _pendT = Date.now(); return _pend;
+}
+const msgPend = t => document.querySelectorAll('[data-pend-msg]').forEach(p => { p.textContent = t; });
+document.querySelectorAll('[data-pend-xls]').forEach(b => b.onclick = pedirTextosPend);
+// 30-nov B: dónde y cuándo recoge cada municipio (se puede ajustar antes de generar; se recuerda en este celular)
+const TXT_PEND0 = { COACALCO: 'CABB Coacalco · de 9:00 a 17:00 h · sin fecha límite', ECATEPEC: 'Deportivo Las Américas, Ecatepec · lunes 30 de noviembre, martes 1 y miércoles 2 de diciembre · de 9:00 a 17:00 h' };
+function pedirTextosPend() {
+  const t = Object.assign({}, TXT_PEND0, lsGet('ent_txt_pend', {}));
+  abrirModal('📊 Excel de pendientes por CCT', 'Revisa dónde y cuándo recoge cada municipio: así sale en la hoja de cada plantel',
+    `<label class="lbl">Coacalco recoge en</label><textarea class="main-input" id="tp-coa" rows="2" style="width:100%">${esc(t.COACALCO)}</textarea>
+     <label class="lbl">Ecatepec recoge en</label><textarea class="main-input" id="tp-eca" rows="3" style="width:100%">${esc(t.ECATEPEC)}</textarea>
+     <button class="btn ok full" id="tp-ok">📊 Generar Excel</button><button class="btn borde full" id="tp-def" style="margin-top:6px">Volver al texto original</button>`);
+  $('tp-def').onclick = () => { $('tp-coa').value = TXT_PEND0.COACALCO; $('tp-eca').value = TXT_PEND0.ECATEPEC; };
+  $('tp-ok').onclick = () => { const x = { COACALCO: $('tp-coa').value.trim() || TXT_PEND0.COACALCO, ECATEPEC: $('tp-eca').value.trim() || TXT_PEND0.ECATEPEC }; lsSet('ent_txt_pend', x); $('modal').hidden = true; excelPendientes(x); };
+}
+document.querySelectorAll('[data-traspasos]').forEach(b => b.onclick = () => abrirTraspasos());
+async function excelPendientes(TX) {
+  TX = TX || TXT_PEND0; const dondeTxt = mun => /COACALCO/i.test(mun || '') ? TX.COACALCO : TX.ECATEPEC;
+  msgPend('⏳ Consultando las tarjetas pendientes en la hoja…');
+  try {
+    const L = await traerPendientes(true), hoyT = fechaLarga(hoyISO());
+    if (!L.length) throw new Error('No hay tarjetas pendientes');
+    if (!(await cargarXLSX())) throw new Error('No se pudo cargar el generador de Excel (revisa la señal)');
+    const g = {}; L.forEach(r => { (g[r.cct] = g[r.cct] || []).push(r); });
+    const ccts = Object.keys(g).sort((a, b) => String(g[a][0].mun).localeCompare(String(g[b][0].mun)) || g[b].length - g[a].length || a.localeCompare(b));
+    const wb = XLSX.utils.book_new();
+    const R = [['SARE 1507 · TARJETAS PENDIENTES DE ENTREGA (REZAGO) POR CCT'], ['Corte: ' + hoyT + ' · ' + (L.generado || '')], [],
+      ['Coacalco: ' + TX.COACALCO], ['Ecatepec: ' + TX.ECATEPEC], [],
+      ['CCT', 'ESCUELA', 'MUNICIPIO', 'DÓNDE Y CUÁNDO RECOGER', 'PENDIENTES', 'LISTAS PARA ENTREGAR', 'EN ESPERA (INCIDENCIA)']];
+    ccts.forEach(k => { const x = g[k], inc = x.filter(r => ES_INC(r.e)).length; R.push([k, x[0].esc, x[0].mun, dondeTxt(x[0].mun), x.length, x.length - inc, inc]); });
+    R.push(['', 'TOTAL', '', '', L.length, L.filter(r => !ES_INC(r.e)).length, L.filter(r => ES_INC(r.e)).length]);
+    const w0 = XLSX.utils.aoa_to_sheet(R); w0['!cols'] = [{ wch: 12 }, { wch: 58 }, { wch: 26 }, { wch: 60 }, { wch: 12 }, { wch: 14 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, w0, 'Resumen por CCT');
+    ccts.forEach(k => {
+      const x = g[k].slice().sort((a, b) => norm(a.n).localeCompare(norm(b.n))), sede = SEDE_DE(x[0].mun);
+      const A = [['BECAS PARA EL BIENESTAR · ENTREGA DE TARJETAS PENDIENTES'], [x[0].esc + ' · CCT ' + k], [x[0].mun], [],
+        ['Recoger en: ' + dondeTxt(x[0].mun) + '.'],
+        ['Traer: identificación oficial con fotografía vigente (original y copia), acta de nacimiento, CURP certificada y comprobante de domicilio no mayor a 6 meses (una copia de cada uno).'],
+        ['Estudiantes de 15 a 17 años: vienen con un familiar que traiga su identificación oficial vigente, acta de nacimiento y CURP. Trámite gratuito.'], [],
+        ['No.', 'NOMBRE DEL BECARIO', 'PROGRAMA', 'OBSERVACIÓN']].concat(x.map((r, i) => [i + 1, r.n, r.prog, ES_INC(r.e) ? 'Su contrato está en revisión: esperar aviso antes de acudir' : '']));
+      const w = XLSX.utils.aoa_to_sheet(A); w['!cols'] = [{ wch: 6 }, { wch: 46 }, { wch: 12 }, { wch: 52 }];
+      XLSX.utils.book_append_sheet(wb, w, k.slice(0, 31));
+    });
+    const D = [['USO INTERNO · NO ENVIAR A PLANTELES (contiene CURP y número de tarjeta)'], ['CCT', 'ESCUELA', 'MUNICIPIO', 'PROGRAMA', 'BECARIO', 'CURP', 'TARJETA', 'CAJA', 'CONSECUTIVO', 'DÍA DE ATENCIÓN', 'ESTADO', 'DETALLE', 'FUERA DEL RESGUARDO']]
+      .concat(L.map(r => [r.cct, r.esc, r.mun, r.prog, r.n, r.c, String(r.t), r.caja, r.cons, r.dia ? fCorta(r.dia) : '', r.e, r.d, r.fuera]));
+    const wd = XLSX.utils.aoa_to_sheet(D); D.forEach((f, i) => { if (i > 1) { const c = XLSX.utils.encode_cell({ r: i, c: 6 }); if (wd[c]) { wd[c].t = 's'; wd[c].v = String(f[6]); } } });
+    wd['!cols'] = [{ wch: 12 }, { wch: 40 }, { wch: 22 }, { wch: 10 }, { wch: 36 }, { wch: 20 }, { wch: 18 }, { wch: 6 }, { wch: 8 }, { wch: 12 }, { wch: 26 }, { wch: 40 }, { wch: 24 }];
+    XLSX.utils.book_append_sheet(wb, wd, 'Detalle interno');
+    const nombre = 'Pendientes_por_CCT_' + hoyISO().split('-').reverse().join('-') + '.xlsx';
+    const blob = new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const r = await compartirArchivo(blob, nombre, 'Pendientes de entrega por CCT: ' + fmt(L.length) + ' tarjetas de ' + ccts.length + ' escuelas.');
+    msgPend(r === 'cancelado' ? 'Se canceló el envío.' : '✅ ' + fmt(L.length) + ' tarjetas pendientes de ' + ccts.length + ' CCT. Una hoja por CCT para avisar al plantel (sin CURP); la hoja "Detalle interno" es solo para la oficina.');
+  } catch (e) { msgPend('⛔ ' + e.message); }
+}
+// ── Vista del rezago (supervisor)
+$('s-rez-act').onclick = verRezago;
+async function verRezago() {
+  const box = $('s-rez'); $('s-rez-act').disabled = true; box.innerHTML = '<div class="vacio">⏳ Calculando el rezago…</div>';
+  try { const x = await llamarPesado({ accion: 'rezago', escribir: 1 }, 90000); _rez = x; pintarRezago(); }
+  catch (e) { box.innerHTML = '<div class="res mal"><p>⛔ ' + esc(e.message) + '</p></div>'; }
+  finally { $('s-rez-act').disabled = false; }
+}
+let _rez = null;
+const sedeCorta = s => String(s).replace(' LAS AMÉRICAS (OFICINA)', '').replace(' LAS AMÉRICAS (REZAGO)', '').replace('DEPORTIVO', 'DEPORTIVO');
+function pintarRezago() {
+  const x = _rez; if (!x) return;
+  const pct = x.total ? Math.round((x.entOp + x.entFuera) * 1000 / x.total) / 10 : 0;
+  $('s-rez').innerHTML = `<div class="kpis" style="margin:8px 0">${kpi(x.total, 'Tarjetas recibidas')}${kpi(x.entOp, 'Entregadas en operativo')}${kpi(x.entFuera, 'Entregadas en rezago')}${kpi(x.pend, 'Por entregar', x.pend > 0)}${kpi(x.inc, 'Con incidencia')}</div>
+    <p class="hint">Avance total: <b>${pct}%</b> · actualizado ${esc(x.generado)}${x.avisoHoja ? ' · ⚠️ no se pudo escribir la pestaña Rezago: ' + esc(x.avisoHoja) : ' · pestaña <b>Rezago</b> de la hoja actualizada'}</p>
+    <h3 style="margin:12px 0 6px;font-size:.95rem">Entregas de rezago por día y sede</h3>
+    <div class="tabla"><table><thead><tr><th>Día</th>${x.sedes.map(s => `<th class="num">${esc(sedeCorta(s.sede))}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+      ${x.dias.map(d => `<tr><td>${esc(fCorta(d.dia))}</td>${x.sedes.map(s => `<td class="num">${fmt(d.sedes[s.sede] || 0)}</td>`).join('')}<td class="num"><b>${fmt(d.n)}</b></td></tr>`).join('') || `<tr><td colspan="${x.sedes.length + 2}" class="vacio">Aún no hay entregas de rezago.</td></tr>`}
+      <tr><td><b>Total</b></td>${x.sedes.map(s => `<td class="num"><b>${fmt(s.n)}</b></td>`).join('')}<td class="num"><b>${fmt(x.entFuera)}</b></td></tr></tbody></table></div>
+    <h3 style="margin:12px 0 6px;font-size:.95rem">Por municipio</h3>
+    <div class="tabla"><table><thead><tr><th>Municipio</th><th class="num">Recibidas</th><th class="num">Operativo</th><th class="num">Rezago</th><th class="num">Por entregar</th></tr></thead><tbody>
+      ${x.municipios.map(m => `<tr><td><b>${esc(nomMun(m.municipio))}</b><div class="sub" style="font-size:.72rem;color:var(--texto-s)">Se entrega en ${esc(SEDE_DE(m.municipio))}</div></td><td class="num">${fmt(m.rec)}</td><td class="num">${fmt(m.op)}</td><td class="num">${fmt(m.fuera)}</td><td class="num"><b>${fmt(m.pend)}</b></td></tr>`).join('')}</tbody></table></div>
+    ${x.traspasos && x.traspasos.length ? htmlTraspasos(x.traspasos, true) : ''}
+    <h3 style="margin:12px 0 6px;font-size:.95rem">CCT con más pendientes</h3>
+    <div class="tabla"><table><thead><tr><th>CCT</th><th class="num">Por entregar</th><th class="num">Rezago</th><th class="num">Incid.</th></tr></thead><tbody>
+      ${x.ccts.slice(0, 25).map(c => `<tr><td>${cctHtml(c.cct)}<div class="sub" style="font-size:.72rem;color:var(--texto-s)">${esc(c.escuela)}</div></td><td class="num"><b>${fmt(c.pend)}</b></td><td class="num">${fmt(c.fuera)}</td><td class="num">${fmt(c.inc)}</td></tr>`).join('')}</tbody></table></div>
+    ${x.ccts.length > 25 ? `<p class="hint">Se muestran 25 de ${x.ccts.length} CCT; la lista completa está en la pestaña Rezago y en el Excel de pendientes.</p>` : ''}`;
+  conectarTraspasos($('s-rez'));
+}
+// ── Traspasos: salida de la SARE a otra sede, llegada y regreso (con conteo físico)
+function htmlTraspasos(L, titulo) {
+  L = L || [];
+  return `${titulo ? '<h3 style="margin:12px 0 6px;font-size:.95rem">🚚 Traspasos entre sedes</h3>' : ''}${L.length ? L.map(t => `<div class="it" style="display:block;border:1px solid var(--borde,#e5ddd3);border-radius:10px;padding:8px 10px;margin:0 0 8px">
+      <div class="nm"><b>${esc(t.folio)}</b> → ${esc(t.destino)} <span class="chip ${t.transito ? 'c-av' : t.abierto ? 'c-in' : 'c-ok'}">${t.transito ? 'EN CAMINO' : t.abierto ? 'EN SEDE' : 'CERRADO'}</span></div>
+      <div class="sub">${esc(t.registro)} · envió ${esc(t.envio)} · ${fmt(t.enviadas)} tarjetas de ${t.ccts} CCT</div>
+      <div class="sub">Entregadas ${fmt(t.entregadas)} · en sede sin entregar ${fmt(t.enDestino)}${t.transito ? ' · en camino ' + fmt(t.transito) : ''}${t.regresaron ? ' · regresaron ' + fmt(t.regresaron) : ''}${t.recibio ? ' · recibió ' + esc(t.recibio) + (t.contadasLlegada !== '' ? ' (contó ' + esc(t.contadasLlegada) + ')' : '') : ''}</div>
+      ${t.abierto ? `<div class="search-row" style="margin-top:6px"><input class="main-input" data-tra-cont="${esc(t.folio)}" inputmode="numeric" placeholder="Tarjetas contadas" style="max-width:150px">
+        ${t.transito ? `<button class="btn ok" data-tra-rec="${esc(t.folio)}">✅ Llegaron a la sede</button>` : ''}<button class="btn borde" data-tra-reg="${esc(t.folio)}">↩ Regresan a la SARE</button><button class="btn borde" data-tra-imp="${esc(t.folio)}">🖨️ Lista</button></div>` : `<div class="search-row" style="margin-top:6px"><button class="btn borde" data-tra-imp="${esc(t.folio)}">🖨️ Lista</button></div>`}</div>`).join('') : '<div class="vacio">No hay traspasos registrados.</div>'}`;
+}
+function conectarTraspasos(box) {
+  const cont = f => { const i = box.querySelector(`[data-tra-cont="${f}"]`); return i ? i.value.replace(/\D/g, '') : ''; };
+  box.querySelectorAll('[data-tra-rec]').forEach(b => b.onclick = () => cerrarTraspaso(b.dataset.traRec, false, cont(b.dataset.traRec), box));
+  box.querySelectorAll('[data-tra-reg]').forEach(b => b.onclick = () => cerrarTraspaso(b.dataset.traReg, true, cont(b.dataset.traReg), box));
+  box.querySelectorAll('[data-tra-imp]').forEach(b => b.onclick = () => imprimirTraspaso(b.dataset.traImp));
+}
+async function cerrarTraspaso(folio, regreso, contadas, box) {
+  if (contadas === '') { toast('Escribe cuántas tarjetas contaste físicamente', true); return; }
+  try {
+    const r = await llamar({ accion: regreso ? 'traspaso_regreso' : 'traspaso_recibir', folio, contadas }, 45000);
+    const dif = r.diferencia === '' ? '' : Number(r.diferencia);
+    toast((regreso ? '↩ ' + folio + ': regresan ' + r.regresan + ', entregadas ' + r.entregadas : '✅ ' + folio + ': recibidas ' + r.n) + (dif ? ' · ⚠️ diferencia ' + (dif > 0 ? '+' : '') + dif : ' · conteo correcto'), !!dif);
+    if (box && box.id === 's-rez') verRezago(); else abrirTraspasos();
+  } catch (e) { toast('⛔ ' + e.message, true); }
+}
+async function imprimirTraspaso(folio) {
+  try {
+    const L = await traerPendientes(true), T = ((_rez && _rez.traspasos) || _tras || []).find(t => t.folio === folio) || { folio, destino: '' };
+    const filas = L.filter(r => String(r.fuera || '').indexOf('(' + folio + ')') >= 0).sort((a, b) => String(a.cct).localeCompare(String(b.cct)) || Number(a.caja) - Number(b.caja) || Number(a.cons) - Number(b.cons));
+    const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para imprimir', true); return; }
+    w.document.write(`<html><head><meta charset="utf-8"><title>${esc(folio)}</title><style>body{font:12px Arial;margin:18px}h1{font-size:16px;color:#691C32;margin:0}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #999;padding:3px 5px}th{background:#691C32;color:#fff}.f{display:flex;gap:40px;margin-top:40px}.f div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px}</style></head><body>
+      <h1>SARE 1507 · TRASPASO DE TARJETAS ${esc(folio)}</h1><p>Destino: <b>${esc(T.destino)}</b> · Registro: ${esc(T.registro || '')} · Envió: ${esc(T.envio || '')}</p>
+      <p>Tarjetas que siguen fuera del resguardo con este folio: <b>${filas.length}</b>${T.entregadas ? ' (ya entregadas: ' + T.entregadas + ')' : ''}</p>
+      <table><tr><th>#</th><th>CCT</th><th>Caja</th><th>Cons.</th><th>Becario</th><th>Tarjeta</th></tr>${filas.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.cct)}</td><td>${esc(r.caja)}</td><td>${esc(r.cons)}</td><td>${esc(r.n)}</td><td>…${esc(String(r.t).slice(-6))}</td></tr>`).join('')}</table>
+      <div class="f"><div>Entrega (SARE)</div><div>Recibe (${esc(T.destino)})</div></div><script>window.print()<\/script></body></html>`);
+    w.document.close();
+  } catch (e) { toast('⛔ ' + e.message, true); }
+}
+let _tras = null;
+async function abrirTraspasos() {
+  abrirModal('🚚 Traspasos entre sedes', 'Las tarjetas se resguardan en la SARE: registra lo que sale a otra sede', '<div class="vacio">⏳ Consultando pendientes y traspasos…</div>');
+  try {
+    const [L, T] = await Promise.all([traerPendientes(true), llamar({ accion: 'traspasos' }, 45000)]); _tras = T.traspasos;
+    const disp = L.filter(r => !r.fuera && !ES_INC(r.e)), g = {}; disp.forEach(r => { (g[r.cct] = g[r.cct] || []).push(r); });
+    const muns = [...new Set(disp.map(r => r.mun))].sort();
+    const ccts = Object.keys(g).sort((a, b) => String(g[a][0].mun).localeCompare(String(g[b][0].mun)) || a.localeCompare(b));
+    $('modal-b').innerHTML = `<label class="lbl">Sede a la que salen</label><select class="main-input" id="tr-dest" style="width:100%"><option value="CABB COACALCO">CABB Coacalco</option><option value="DEPORTIVO LAS AMÉRICAS (REZAGO)">Deportivo Las Américas (rezago)</option></select>
+      <p class="hint">Solo aparecen las tarjetas que están en el resguardo y sin incidencia (${fmt(disp.length)}). Las de reimpresión o entrega cruzada no salen.</p>
+      <div class="inc-btns">${muns.map(m => `<button class="btn borde" data-tr-mun="${esc(m)}">Todas de ${esc(nomMun(m))} (${fmt(disp.filter(r => r.mun === m).length)})</button>`).join('')}<button class="btn borde" id="tr-ninguna">Quitar todas</button></div>
+      <div class="lista" id="tr-ccts" style="max-height:38vh;overflow:auto;margin-top:8px">${ccts.map(k => `<label class="it" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-tr-cct="${esc(k)}" data-mun="${esc(g[k][0].mun)}"><div style="flex:1"><div class="nm">${esc(k)} · ${fmt(g[k].length)}</div><div class="sub">${esc(g[k][0].esc)} · ${esc(nomMun(g[k][0].mun))}</div></div></label>`).join('')}</div>
+      <div class="search-row" style="margin-top:8px"><input class="main-input" id="tr-una" placeholder="Agregar una tarjeta o CURP"><button class="btn borde" id="tr-una-b">Agregar</button></div>
+      <div id="tr-sueltas" class="hint"></div>
+      <button class="btn prim full" id="tr-ok">Registrar salida</button><p class="hint" id="tr-msg"></p>
+      <div id="tr-lista" style="margin-top:12px">${htmlTraspasos(_tras, true)}</div>`;
+    const sueltas = new Set();
+    const total = () => { let n = sueltas.size; $('modal-b').querySelectorAll('[data-tr-cct]:checked').forEach(c => { n += g[c.dataset.trCct].filter(r => !sueltas.has(r.t)).length; }); $('tr-ok').textContent = n ? '🚚 Registrar salida de ' + fmt(n) + ' tarjetas' : 'Registrar salida'; return n; };
+    $('modal-b').querySelectorAll('[data-tr-cct]').forEach(c => c.onchange = total);
+    $('modal-b').querySelectorAll('[data-tr-mun]').forEach(b => b.onclick = () => { $('modal-b').querySelectorAll(`[data-tr-cct][data-mun="${b.dataset.trMun}"]`).forEach(c => { c.checked = true; }); if (/COACALCO/i.test(b.dataset.trMun)) $('tr-dest').value = 'CABB COACALCO'; total(); });
+    $('tr-ninguna').onclick = () => { $('modal-b').querySelectorAll('[data-tr-cct]').forEach(c => { c.checked = false; }); sueltas.clear(); $('tr-sueltas').textContent = ''; total(); };
+    $('tr-una-b').onclick = () => {
+      const v = $('tr-una').value.trim().toUpperCase(), t = limpiarTarjeta(v), r = disp.find(x => x.t === t || x.c === v.replace(/[^A-Z0-9Ñ]/g, ''));
+      if (!r) { toast(L.find(x => x.t === t || x.c === v) ? 'Esa tarjeta tiene incidencia o ya está fuera del resguardo' : 'No está entre las pendientes', true); return; }
+      sueltas.add(r.t); $('tr-una').value = ''; $('tr-sueltas').textContent = 'Sueltas: ' + [...sueltas].map(x => { const y = disp.find(z => z.t === x); return y.n + ' (' + y.cct + ')'; }).join(' · '); total();
+    };
+    $('tr-ok').onclick = async () => {
+      const ts = new Set(sueltas); $('modal-b').querySelectorAll('[data-tr-cct]:checked').forEach(c => g[c.dataset.trCct].forEach(r => ts.add(r.t)));
+      if (!ts.size) { $('tr-msg').textContent = 'Elige las CCT o agrega tarjetas.'; return; }
+      const dest = $('tr-dest').value;
+      if (!confirm('¿Registrar la salida de ' + ts.size + ' tarjetas del resguardo de la SARE a ' + dest + '?')) return;
+      $('tr-ok').disabled = true; $('tr-msg').textContent = '⏳ Registrando…';
+      try {
+        const r = await llamar({ accion: 'traspaso_salida', destino: dest, tarjetas: [...ts] }, 60000);
+        _pendT = 0; toast('🚚 ' + r.folio + ': ' + r.enviadas + ' tarjetas a ' + r.destino);
+        if (PAQ) ts.forEach(t => { if (PAQ.byT[t] && !(r.omitidas || []).some(o => o.t === t)) PAQ.byT[t].ub = { folio: r.folio, destino: r.destino, estatus: 'EN TRÁNSITO' }; });
+        abrirTraspasos(); setTimeout(() => imprimirTraspaso(r.folio), 600);
+      } catch (e) { $('tr-msg').textContent = '⛔ ' + e.message; $('tr-ok').disabled = false; }
+    };
+    conectarTraspasos($('tr-lista'));
+  } catch (e) { $('modal-b').innerHTML = '<div class="res mal"><p>⛔ ' + esc(e.message) + '</p></div>'; }
 }
 // ── 17-nov: EXCEL PARA CAPTURA. Con los datos recién consultados de la hoja: hoja "Resumen" (operador y cuántas) y
 // hoja "Detalle" (operador, becario, CCT, tarjeta). La tarjeta va como TEXTO para que Excel no la redondee.
