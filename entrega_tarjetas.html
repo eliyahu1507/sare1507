@@ -351,6 +351,8 @@ td.num,th.num{text-align:right}
           <p class="hint" id="acc-fecha-info"></p>
           <label class="lbl" for="acc-lugar">Lugar de entrega</label>
           <select class="main-input" id="acc-lugar" style="width:100%"><option value="">Sede del operativo (lo normal)</option><option value="SARE LAS AMÉRICAS (OFICINA)">SARE Las Américas (oficina)</option><option value="CABB COACALCO">CABB Coacalco</option><option value="DEPORTIVO LAS AMÉRICAS (REZAGO)">Deportivo Las Américas (rezago)</option></select>
+          <div id="acc-muns" hidden style="margin:6px 0 2px;padding:8px 10px;border:1px dashed #BC955C;border-radius:10px;background:#FFFBF3"><b style="font-size:.85rem">Tarjetas que tiene hoy esta sede:</b>
+            <label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0;font-weight:600"><input type="checkbox" value="ECATEPEC"> Ecatepec</label><label style="display:inline-flex;gap:6px;align-items:center;margin:4px 0 0;font-weight:600"><input type="checkbox" value="COACALCO"> Coacalco</label></div>
           <p class="hint" id="acc-lugar-info"></p>
           <label class="lbl">Elige tu función: se descargan los convocados y empiezas</label>
           <div class="roles" id="acc-roles">
@@ -521,7 +523,7 @@ td.num,th.num{text-align:right}
 // ════════════════════════════════════════════════════════════
 //  CONFIGURACIÓN
 // ════════════════════════════════════════════════════════════
-const APP_VERSION = '30-nov-26 B';
+const APP_VERSION = '30-nov-26 C';
 const URL_ENTREGA = 'https://script.google.com/macros/s/AKfycby_6w6m64N4YswzV3ucfxX9njQYE1EPjiJXoAM8sZfLj2y3iNoIO4Mjy5bvP7zXoRULZA/exec';
 const CLAVE_APP = 'sare1507-0803a849ee47';
 // Supervisores base (siempre). Los demás permisos (supervisor, búsqueda) vienen de la pestaña Usuarios de la hoja al entrar con la clave.
@@ -639,7 +641,7 @@ const loginMio = () => !!(LOGIN && SES && String(SES.cupo || '').replace(/\D/g, 
 const esSupervisor = () => !!(USUARIO && (SUPERVISORES[cupoUsr()] || (loginMio() && LOGIN.admin)));
 const esBusqueda = () => !!(USUARIO && (SUPERVISORES[cupoUsr()] || (loginMio() && (LOGIN.busqueda || LOGIN.admin))));
 const rolPermitido = rol => rol === 'SUPERVISOR' ? esSupervisor() : rol === 'BUSQUEDA' ? esBusqueda() : true;
-const dk = f => f + (SES && SES.rezago ? '_R' : '');   // 30-nov: en rezago la lista del día es otra (todas las pendientes)
+const dk = f => f + (SES && SES.rezago ? '_R2' + (SES.muns || []).join('') : '');   // 30-nov C: _R2 obliga a descargar de nuevo (sin estados viejos)   // 30-nov: en rezago la lista del día es otra (todas las pendientes)
 const kPaq = f => 'ent_paq_' + dk(f), kEst = f => 'ent_est_' + dk(f), kLog = () => 'ent_log_' + (SES ? SES.fecha + '_' + SES.rol : '');
 
 // ════════════════════════════════════════════════════════════
@@ -649,7 +651,7 @@ async function llamar(payload, ms) {
   const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 20000);
   try {
     const cuerpo = Object.assign({ clave: CLAVE_APP, claveOp: SES ? SES.claveOp : '', op: SES ? SES.op : '', cupo: USUARIO ? USUARIO.CUPO : '',
-      rol: SES ? SES.rol : '', mesa: SES ? SES.mesa : '', fecha: SES ? SES.fecha : '', lugar: SES ? SES.lugar || '' : '', rezago: SES && SES.rezago ? 1 : 0, version: APP_VERSION }, payload);
+      rol: SES ? SES.rol : '', mesa: SES ? SES.mesa : '', fecha: SES ? SES.fecha : '', lugar: SES ? SES.lugar || '' : '', rezago: SES && SES.rezago ? 1 : 0, muns: SES && SES.rezago ? (SES.muns || []).join(',') : '', version: APP_VERSION }, payload);
     let r;
     try { r = await fetch(URL_ENTREGA, { method: 'POST', body: JSON.stringify(cuerpo), signal: ctrl.signal, redirect: 'follow' }); }
     catch (e) { if (ctrl.signal.aborted) { const x = new Error('La hoja tardó más de ' + Math.round((ms || 20000) / 1000) + ' s en responder (mucha carga o mala señal)'); x.tarde = true; throw x; } throw new Error('Sin conexión con la hoja'); }
@@ -982,7 +984,7 @@ function refrescarVista() {
 }
 function cabecera() {
   $('b-rol').hidden = false; $('b-rol').textContent = ROLES[SES.rol];
-  $('b-dia').hidden = false; $('b-dia').textContent = (SES.rezago ? '🔁 REZAGO · ' : '📅 ') + fechaLarga(SES.fecha) + (SES.lugar ? ' · 📍 ' + SES.lugar : '');
+  $('b-dia').hidden = false; $('b-dia').textContent = (SES.rezago ? '🔁 REZAGO · ' : '📅 ') + fechaLarga(SES.fecha) + (SES.lugar ? ' · 📍 ' + SES.lugar : '') + (SES.rezago ? ' · ' + munsTxt(SES.muns) : '');
   $('h-sub').textContent = SES.op + (SES.fecha !== hoyISO() ? ' · ⚠️ día distinto a hoy' : '');
   $('pie').textContent = `v${APP_VERSION} · ${PAQ ? fmt(PAQ.lista.length) + (SES.rezago ? ' tarjetas pendientes descargadas' : ' convocados descargados') : ''}`;
 }
@@ -1015,10 +1017,21 @@ const REZ = '__REZAGO__', SEDES = ['SARE LAS AMÉRICAS (OFICINA)', 'CABB COACALC
 // 30-nov B: cada sede entrega SUS tarjetas: CABB = Coacalco; deportivo (y SARE si regresan ahí) = Ecatepec
 const SEDE_MUN = { 'CABB COACALCO': 'COACALCO', 'DEPORTIVO LAS AMÉRICAS (REZAGO)': 'ECATEPEC', 'SARE LAS AMÉRICAS (OFICINA)': 'ECATEPEC' };
 const SEDE_PARA = mun => /COACALCO/i.test(mun || '') ? 'CABB COACALCO' : 'DEPORTIVO LAS AMÉRICAS (REZAGO)';
-function infoLugar() { const l = $('acc-lugar').value; if ($('acc-fecha').value === REZ) { $('acc-lugar-info').textContent = !l ? '⚠️ Elige la sede donde estás hoy: cada sede descarga solo SUS tarjetas.' : '📦 Se descargan solo las tarjetas pendientes de ' + (SEDE_MUN[l] === 'COACALCO' ? 'Coacalco' : 'Ecatepec') + ' (las que tiene esta sede).'; return; } $('acc-lugar-info').textContent = l ? '📍 Las entregas quedarán registradas en ' + $('acc-lugar').selectedOptions[0].textContent + ' (cuentan en el municipio del becario como fuera de operativo).' : ''; }
+// 30-nov C: flexible: el deportivo tiene Ecatepec y Coacalco; el CABB, Coacalco; la SARE, Ecatepec. Se puede cambiar y se recuerda por sede.
+const MUNS_DEF = { 'DEPORTIVO LAS AMÉRICAS (REZAGO)': ['ECATEPEC', 'COACALCO'], 'CABB COACALCO': ['COACALCO'], 'SARE LAS AMÉRICAS (OFICINA)': ['ECATEPEC'] };
+const munsDe = l => (lsGet('ent_muns', {})[l]) || MUNS_DEF[l] || [];
+const munsTxt = m => (m || []).map(x => x === 'COACALCO' ? 'Coacalco' : 'Ecatepec').join(' y ');
+function pintarMuns() {
+  const rz = $('acc-fecha').value === REZ, l = $('acc-lugar').value, m = munsDe(l);
+  $('acc-muns').hidden = !rz || !l;
+  $('acc-muns').querySelectorAll('input').forEach(i => { i.checked = m.includes(i.value); i.onchange = () => { const all = lsGet('ent_muns', {}); all[l] = [...$('acc-muns').querySelectorAll('input:checked')].map(x => x.value); lsSet('ent_muns', all); infoLugar(); }; });
+}
+const munsSel = () => [...$('acc-muns').querySelectorAll('input:checked')].map(x => x.value);
+function infoLugar() { const l = $('acc-lugar').value; if ($('acc-fecha').value === REZ) { if ($('acc-muns').dataset.l !== l) { $('acc-muns').dataset.l = l; pintarMuns(); } const m = munsSel(); $('acc-lugar-info').textContent = !l ? '⚠️ Elige la sede donde estás hoy: cada sede descarga solo las tarjetas que tiene.' : !m.length ? '⚠️ Marca de qué municipio son las tarjetas que tiene esta sede.' : '📦 Se descargan las tarjetas pendientes de ' + munsTxt(m) + '.'; return; }
+  $('acc-muns').hidden = true; $('acc-lugar-info').textContent = l ? '📍 Las entregas quedarán registradas en ' + $('acc-lugar').selectedOptions[0].textContent + ' (cuentan en el municipio del becario como fuera de operativo).' : ''; }
 function infoFecha() {
   const rz = $('acc-fecha').value === REZ;
-  const o0 = $('acc-lugar').querySelector('option[value=""]'); o0.textContent = rz ? '— Elige tu sede —' : 'Sede del operativo (lo normal)';
+  const o0 = $('acc-lugar').querySelector('option[value=""]'); o0.textContent = rz ? '— Elige tu sede —' : 'Sede del operativo (lo normal)'; $('acc-muns').dataset.l = '';
   infoLugar();
   if (rz) { $('acc-fecha-info').textContent = 'Rezago: se descargan todas las tarjetas que faltan por entregar. Las entregas cuentan aparte del operativo principal, en la sede que elijas.'; return; }
   const d = ((LOGIN && LOGIN.calendario) || []).find(x => x.fecha === $('acc-fecha').value);
@@ -1044,7 +1057,9 @@ async function iniciarRol(rol, fechaDirecta) {
   const fecha = rezago ? (directa ? fechaDirecta : hoyISO()) : sel, lugar = directa ? (SES && SES.lugar) || '' : $('acc-lugar').value || '';
   if (!fecha) { $('acc-msg').textContent = 'No hay día del operativo en el calendario.'; return; }
   if (rezago && !lugar) { $('acc-msg').textContent = '⚠️ En rezago elige la sede donde estás entregando.'; return; }
-  if (SES && !!SES.rezago !== rezago) { SES.rezago = rezago; }
+  const muns = rezago ? (directa ? (SES && SES.muns) || munsDe(lugar) : munsSel()) : [];
+  if (rezago && !muns.length) { $('acc-msg').textContent = '⚠️ Marca de qué municipio son las tarjetas que tiene esta sede.'; return; }
+  if (SES) { SES.rezago = rezago; SES.muns = muns; }
   if (!rolPermitido(rol)) { $('acc-msg').textContent = '⛔ Esa función es solo para el personal autorizado.'; return; }
   const local = datosLocalesListos(fecha);
   // Con la lista ya en el celular, lo pendiente se sigue enviando en segundo plano (cada movimiento guarda su función); si hay que descargar, primero se envía
@@ -1052,7 +1067,7 @@ async function iniciarRol(rol, fechaDirecta) {
   document.querySelectorAll('#acc-roles .rol').forEach(b => { b.disabled = true; });
   $('acc-msg').textContent = local ? '⚡ Lista del día ya descargada: cambiando de función…' : '⏳ Descargando convocados y calendario…';
   try {
-    SES = Object.assign({}, SES, { rol, mesa: '', fecha, lugar, rezago });   // en mesa el operador se identifica por su nombre del panel
+    SES = Object.assign({}, SES, { rol, mesa: '', fecha, lugar, rezago, muns });   // en mesa el operador se identifica por su nombre del panel
     if (!local) {
       cargaOn('Descargando la lista del día', '');
       try { await descargar(fecha); }
@@ -1205,8 +1220,8 @@ async function filtrar(texto) {
     html = `<div class="res mal"><div class="t">⛔ NO ESTÁ EN EL NOMINAL DE ESTE OPERATIVO</div><p>${hist && (hist.seguro || (hist.posibles && hist.posibles.length)) ? 'No tiene tarjeta en este operativo.' : 'No hay tarjeta para esta CURP en este operativo. Regrésale la CURP y avisa al supervisor (no se busca por nombre).'}</p>${avisoEdad(curp)}</div>${htmlHistorial(hist)}`;
   }
   else if (!j.recibida) { motivo = 'TARJETA NO RECIBIDA'; html = `<div class="res mal"><div class="t">⛔ SU TARJETA NO LLEGÓ</div>${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}${avisoEdad(curp)}</div>`; }
-  else if (SES.rezago && SEDE_MUN[SES.lugar] && String(j.municipio || '').toUpperCase().indexOf(SEDE_MUN[SES.lugar]) < 0) { motivo = 'OTRA SEDE: ' + SEDE_PARA(j.municipio);
-    html = `<div class="res mal"><div class="t">📍 SU TARJETA SE ENTREGA EN ${esc(SEDE_PARA(j.municipio))}</div>${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}<p>Es de <b>${esc(nomMun(j.municipio || ''))}</b>: su tarjeta está en esa sede, no aquí. Indícale que acuda allá de 9:00 a 17:00 h.</p></div>`; }
+  else if (SES.rezago && (SES.muns || []).length && !(SES.muns || []).some(k => String(j.municipio || '').toUpperCase().includes(k))) { motivo = 'OTRA SEDE: ' + (j.municipio || '');
+    html = `<div class="res mal"><div class="t">📍 SU TARJETA NO ESTÁ EN ESTA SEDE</div>${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}<p>Es de <b>${esc(nomMun(j.municipio || ''))}</b> y aquí solo hay tarjetas de ${esc(munsTxt(SES.muns))}. Canalízalo a la sede que entrega ${esc(nomMun(j.municipio || ''))}, de 9:00 a 17:00 h.</p></div>`; }
   else if (SES.rezago) { motivo = 'YA ENTREGADA';   // 30-nov: en rezago se descargan TODAS las pendientes: si no está, ya se entregó
     html = `<div class="res mal"><div class="t">⛔ SU TARJETA YA SE ENTREGÓ</div>${cctLinea({ cct: j.cct, esc: j.escuela, mun: j.municipio })}<p>Ya no está entre las tarjetas pendientes. En <b>Consultar</b> ves quién la entregó y cuándo.</p></div>`; }
   else { motivo = 'OTRA FECHA: ' + (j.fecha ? fechaLarga(j.fecha) : 'sin fecha');
@@ -1307,7 +1322,7 @@ function porCct(lista, extra) {
 function pintarBusqueda() {
   const pend = [], dev = []; let mesa = 0, ent = 0;
   PAQ.lista.forEach(r => { const x = EST[r.t]; if (!x) return;
-    if (x.e === E.BUSQUEDA) pend.push(r); else if (x.e === E.DEVUELTA) dev.push(r); else if (x.e === E.MESA) mesa++; else if (x.e === E.ENTREGADA) ent++; });
+    if (x.e === E.BUSQUEDA) pend.push(r); else if (x.e === E.DEVUELTA) { if (!SES.rezago || String(x.h || '').startsWith(SES.fecha.split('-').reverse().join('/'))) dev.push(r); } else if (x.e === E.MESA) mesa++; else if (x.e === E.ENTREGADA) ent++; });   // 30-nov C: en rezago, solo las no entregadas de HOY
   $('b-kpis').innerHTML = kpi(pend.length, 'Por buscar', pend.length > 15) + kpi(mesa, 'En mesa') + kpi(ent, 'Entregadas');
   $('b-n-pend').textContent = '(' + pend.length + ')'; $('b-n-dev').textContent = '(' + dev.length + ')';
   $('b-pend').innerHTML = porCct(pend, r => 'Pasó filtro ' + (EST[r.t].h || '').slice(-8, -3)) || '<div class="vacio">Nada pendiente.</div>';
@@ -2031,7 +2046,7 @@ function pintarSupervisorLocal() {
   const pct = c.rec ? Math.round(c.ent * 100 / c.rec) : 0;
   // 14-nov: "en mesa/canasta" y "en búsqueda" son PARTE de las sin entregar (no se suman): se muestran como dato informativo debajo
   $('s-kpis').style.gridTemplateColumns = 'repeat(2,minmax(0,1fr))';
-  $('s-kpis').innerHTML = kpi(c.conv, SES.rezago ? 'Pendientes al descargar · ' + (SEDE_MUN[SES.lugar] === 'COACALCO' ? 'Coacalco' : 'Ecatepec') : 'Convocados') + kpi(c.ent, (SES.rezago ? 'Entregadas desde que descargaste · ' : 'Entregadas · ') + pct + '%') +
+  $('s-kpis').innerHTML = kpi(c.conv, SES.rezago ? 'Pendientes al descargar · ' + munsTxt(SES.muns) : 'Convocados') + kpi(c.ent, (SES.rezago ? 'Entregadas desde que descargaste · ' : 'Entregadas · ') + pct + '%') +
     `<div class="kpi" style="grid-column:1/-1"><b>${fmt(c.rec - c.ent)}</b><small>Sin entregar (en resguardo)</small>
       <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #E5D9DE;font-size:.8rem;color:#666">De ellas: <b style="display:inline;font-size:.92rem">${fmt(c.mesa)}</b> estaban en mesa/canasta · <b style="display:inline;font-size:.92rem">${fmt(c.bus)}</b> en búsqueda${c.dev ? ` · <b style="display:inline;font-size:.92rem">${fmt(c.dev)}</b> quitadas por corrección` : ''}${c.rei ? ` · <b style="display:inline;font-size:.92rem;color:#8A3B00">${fmt(c.rei)}</b> en reimpresión` : ''}${c.cru ? ` · <b style="display:inline;font-size:.92rem;color:#C62828">${fmt(c.cru)}</b> entregas cruzadas` : ''}</div></div>`;
   if (_cuadre) pintarCuadre();
@@ -2175,15 +2190,15 @@ async function traerPendientes(fresco) {
 const msgPend = t => document.querySelectorAll('[data-pend-msg]').forEach(p => { p.textContent = t; });
 document.querySelectorAll('[data-pend-xls]').forEach(b => b.onclick = pedirTextosPend);
 // 30-nov B: dónde y cuándo recoge cada municipio (se puede ajustar antes de generar; se recuerda en este celular)
-const TXT_PEND0 = { COACALCO: 'CABB Coacalco · de 9:00 a 17:00 h · sin fecha límite', ECATEPEC: 'Deportivo Las Américas, Ecatepec · lunes 30 de noviembre, martes 1 y miércoles 2 de diciembre · de 9:00 a 17:00 h' };
+const TXT_PEND0 = { COACALCO: 'Deportivo Las Américas (Ecatepec) de lunes 30 de noviembre a viernes 4 de diciembre, y CABB Coacalco a partir del viernes 4 de diciembre · de 9:00 a 17:00 h', ECATEPEC: 'Deportivo Las Américas, Ecatepec · de lunes 30 de noviembre a viernes 4 de diciembre · de 9:00 a 17:00 h' };
 function pedirTextosPend() {
-  const t = Object.assign({}, TXT_PEND0, lsGet('ent_txt_pend', {}));
+  const t = Object.assign({}, TXT_PEND0, lsGet('ent_txt_pend2', {}));
   abrirModal('📊 Excel de pendientes por CCT', 'Revisa dónde y cuándo recoge cada municipio: así sale en la hoja de cada plantel',
     `<label class="lbl">Coacalco recoge en</label><textarea class="main-input" id="tp-coa" rows="2" style="width:100%">${esc(t.COACALCO)}</textarea>
      <label class="lbl">Ecatepec recoge en</label><textarea class="main-input" id="tp-eca" rows="3" style="width:100%">${esc(t.ECATEPEC)}</textarea>
      <button class="btn ok full" id="tp-ok">📊 Generar Excel</button><button class="btn borde full" id="tp-def" style="margin-top:6px">Volver al texto original</button>`);
   $('tp-def').onclick = () => { $('tp-coa').value = TXT_PEND0.COACALCO; $('tp-eca').value = TXT_PEND0.ECATEPEC; };
-  $('tp-ok').onclick = () => { const x = { COACALCO: $('tp-coa').value.trim() || TXT_PEND0.COACALCO, ECATEPEC: $('tp-eca').value.trim() || TXT_PEND0.ECATEPEC }; lsSet('ent_txt_pend', x); $('modal').hidden = true; excelPendientes(x); };
+  $('tp-ok').onclick = () => { const x = { COACALCO: $('tp-coa').value.trim() || TXT_PEND0.COACALCO, ECATEPEC: $('tp-eca').value.trim() || TXT_PEND0.ECATEPEC }; lsSet('ent_txt_pend2', x); $('modal').hidden = true; excelPendientes(x); };
 }
 document.querySelectorAll('[data-traspasos]').forEach(b => b.onclick = () => abrirTraspasos());
 async function excelPendientes(TX) {
@@ -2245,7 +2260,7 @@ function pintarRezago() {
       <tr><td><b>Total</b></td>${x.sedes.map(s => `<td class="num"><b>${fmt(s.n)}</b></td>`).join('')}<td class="num"><b>${fmt(x.entFuera)}</b></td></tr></tbody></table></div>
     <h3 style="margin:12px 0 6px;font-size:.95rem">Por municipio</h3>
     <div class="tabla"><table><thead><tr><th>Municipio</th><th class="num">Recibidas</th><th class="num">Operativo</th><th class="num">Rezago</th><th class="num">Por entregar</th></tr></thead><tbody>
-      ${x.municipios.map(m => `<tr><td><b>${esc(nomMun(m.municipio))}</b><div class="sub" style="font-size:.72rem;color:var(--texto-s)">Se entrega en ${esc(SEDE_DE(m.municipio))}</div></td><td class="num">${fmt(m.rec)}</td><td class="num">${fmt(m.op)}</td><td class="num">${fmt(m.fuera)}</td><td class="num"><b>${fmt(m.pend)}</b></td></tr>`).join('')}</tbody></table></div>
+      ${x.municipios.map(m => `<tr><td><b>${esc(nomMun(m.municipio))}</b></td><td class="num">${fmt(m.rec)}</td><td class="num">${fmt(m.op)}</td><td class="num">${fmt(m.fuera)}</td><td class="num"><b>${fmt(m.pend)}</b></td></tr>`).join('')}</tbody></table></div>
     ${x.traspasos && x.traspasos.length ? htmlTraspasos(x.traspasos, true) : ''}
     <h3 style="margin:12px 0 6px;font-size:.95rem">CCT con más pendientes</h3>
     <div class="tabla"><table><thead><tr><th>CCT</th><th class="num">Por entregar</th><th class="num">Rezago</th><th class="num">Incid.</th></tr></thead><tbody>
