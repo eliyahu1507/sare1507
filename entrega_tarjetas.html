@@ -523,7 +523,7 @@ td.num,th.num{text-align:right}
 // ════════════════════════════════════════════════════════════
 //  CONFIGURACIÓN
 // ════════════════════════════════════════════════════════════
-const APP_VERSION = '30-nov-26 C';
+const APP_VERSION = '30-nov-26 D';
 const URL_ENTREGA = 'https://script.google.com/macros/s/AKfycby_6w6m64N4YswzV3ucfxX9njQYE1EPjiJXoAM8sZfLj2y3iNoIO4Mjy5bvP7zXoRULZA/exec';
 const CLAVE_APP = 'sare1507-0803a849ee47';
 // Supervisores base (siempre). Los demás permisos (supervisor, búsqueda) vienen de la pestaña Usuarios de la hoja al entrar con la clave.
@@ -984,7 +984,8 @@ function refrescarVista() {
 }
 function cabecera() {
   $('b-rol').hidden = false; $('b-rol').textContent = ROLES[SES.rol];
-  $('b-dia').hidden = false; $('b-dia').textContent = (SES.rezago ? '🔁 REZAGO · ' : '📅 ') + fechaLarga(SES.fecha) + (SES.lugar ? ' · 📍 ' + SES.lugar : '') + (SES.rezago ? ' · ' + munsTxt(SES.muns) : '');
+  $('b-dia').hidden = false; $('b-dia').textContent = (SES.rezago ? '🔁 REZAGO · ' : SES.fecha < hoyISO() ? '⚠️ DÍA PASADO · ' : '📅 ') + fechaLarga(SES.fecha) + (SES.lugar ? ' · 📍 ' + SES.lugar : '') + (SES.rezago ? ' · ' + munsTxt(SES.muns) : '');
+  $('b-dia').style.background = !SES.rezago && SES.fecha < hoyISO() ? '#C62828' : ''; $('b-dia').style.color = !SES.rezago && SES.fecha < hoyISO() ? '#fff' : '';
   $('h-sub').textContent = SES.op + (SES.fecha !== hoyISO() ? ' · ⚠️ día distinto a hoy' : '');
   $('pie').textContent = `v${APP_VERSION} · ${PAQ ? fmt(PAQ.lista.length) + (SES.rezago ? ' tarjetas pendientes descargadas' : ' convocados descargados') : ''}`;
 }
@@ -1067,7 +1068,7 @@ async function iniciarRol(rol, fechaDirecta) {
   document.querySelectorAll('#acc-roles .rol').forEach(b => { b.disabled = true; });
   $('acc-msg').textContent = local ? '⚡ Lista del día ya descargada: cambiando de función…' : '⏳ Descargando convocados y calendario…';
   try {
-    SES = Object.assign({}, SES, { rol, mesa: '', fecha, lugar, rezago, muns });   // en mesa el operador se identifica por su nombre del panel
+    SES = Object.assign({}, SES, { rol, mesa: '', fecha, lugar, rezago, muns, inicio: hoyISO() });   // en mesa el operador se identifica por su nombre del panel
     if (!local) {
       cargaOn('Descargando la lista del día', '');
       try { await descargar(fecha); }
@@ -1086,10 +1087,12 @@ async function iniciarRol(rol, fechaDirecta) {
 function nuevoDia() {
   const hoy = hoyISO();
   if (!SES || !SES.rol || !SES.claveOp || !LOGIN || SES.fecha === hoy || _vista === 'ACCESO') return false;
-  if (!SES.rezago && !((LOGIN.calendario || []).some(d => d.fecha === hoy))) return false;
   if (SES.fecha > hoy) return false;                     // alguien preparó un día futuro a propósito
+  // 30-nov D: antes, si hoy no era día del calendario, la sesión seguía en el día viejo (p. ej. 12-nov) y mostraba sus entregadas.
+  // Ahora cualquier sesión iniciada en un día anterior regresa a elegir: si hoy no hay calendario, se propone REZAGO.
+  if (SES.inicio === hoy) return false;                  // hoy mismo eligió a propósito un día pasado (consulta)
   _vista = 'ACCESO'; mostrarAcceso(2);
-  $('acc-msg').textContent = '📅 Es un nuevo día: elige tu función para hoy. Lo de ayer ya quedó guardado' + (COLA.length ? ' (se siguen enviando ' + COLA.length + ' pendientes)' : '') + '.';
+  $('acc-msg').textContent = '📅 Es un nuevo día: elige ' + ((LOGIN.calendario || []).some(d => d.fecha === hoy) ? 'tu función para hoy' : '🔁 REZAGO, tu sede y tu función') + '. Lo anterior ya quedó guardado' + (COLA.length ? ' (se siguen enviando ' + COLA.length + ' pendientes)' : '') + '.';
   return true;
 }
 function recordarPendientes() {
