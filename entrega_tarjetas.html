@@ -523,7 +523,7 @@ td.num,th.num{text-align:right}
 // ════════════════════════════════════════════════════════════
 //  CONFIGURACIÓN
 // ════════════════════════════════════════════════════════════
-const APP_VERSION = '30-nov-26 D';
+const APP_VERSION = '01-dic-26 A';
 const URL_ENTREGA = 'https://script.google.com/macros/s/AKfycby_6w6m64N4YswzV3ucfxX9njQYE1EPjiJXoAM8sZfLj2y3iNoIO4Mjy5bvP7zXoRULZA/exec';
 const CLAVE_APP = 'sare1507-0803a849ee47';
 // Supervisores base (siempre). Los demás permisos (supervisor, búsqueda) vienen de la pestaña Usuarios de la hoja al entrar con la clave.
@@ -606,12 +606,18 @@ async function sha12(s) {
   return Array.from(new Uint8Array(b)).slice(0, 6).map(x => x.toString(16).padStart(2, '0')).join('');
 }
 // CCT en grupos para leerla y copiarla sin error: 15 DCT 0001 I
-function cctHtml(cct, xl) {
+// 01-dic: paquete (caja de rezago) de cada CCT, de la pestaña "Paquetes" de la hoja
+let PAQCCT = lsGet('ent_paqcct', {});
+function guardarPaqCct(m) { if (m && typeof m === 'object' && Object.keys(m).length) { PAQCCT = m; lsSet('ent_paqcct', m); } }
+const paqDe = cct => PAQCCT[String(cct || '').toUpperCase()] || '';
+const chipPaq = cct => paqDe(cct) ? ` <span style="display:inline-block;background:#691C32;color:#fff;border-radius:8px;padding:1px 7px;font-size:.78em;font-weight:800;white-space:nowrap">📦 ${esc(paqDe(cct))}</span>` : '';
+function cctHtml(cct, xl) { return cctHtml0(cct, xl) + chipPaq(cct); }
+function cctHtml0(cct, xl) {
   const c = String(cct || ''), m = c.match(/^(\d{2})([A-Z]{3})(\d{4})([A-Z0-9])$/);
   const g = m ? m.slice(1) : [c];
   return `<span class="cct-big${xl ? ' xl' : ''}">${g.map(x => `<span class="g">${esc(x)}</span>`).join('')}</span>`;
 }
-const cctLinea = (r, xl) => `<div class="cct-line"><span class="cct-lbl">CCT</span>${cctHtml(r.cct, xl)}</div><div class="esc-nom">${esc(r.esc || '')}${r.mun ? ' · ' + esc(r.mun) : ''}</div>`;
+const cctLinea = (r, xl) => `${paqDe(r.cct) ? `<div style="margin:6px 0;padding:8px 12px;border-radius:12px;background:#691C32;color:#fff;font-weight:900;font-size:${xl ? '1.6rem' : '1.25rem'};text-align:center;letter-spacing:.02em">📦 PAQUETE ${esc(paqDe(r.cct))}</div>` : ''}<div class="cct-line"><span class="cct-lbl">CCT</span>${cctHtml0(r.cct, xl)}</div><div class="esc-nom">${esc(r.esc || '')}${r.mun ? ' · ' + esc(r.mun) : ''}</div>`;
 function marcar(texto, q) {
   const t = norm(q).split(' ').filter(w => w.length > 1); let h = esc(texto);
   t.forEach(w => { h = h.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'), '<mark class="hit">$1</mark>'); });
@@ -684,6 +690,7 @@ function cargaOff() { clearInterval(_cg); $('carga').hidden = true; }
 //  CONVOCADOS DEL DÍA, ÍNDICE DE FECHAS Y ESTADOS
 // ════════════════════════════════════════════════════════════
 function armarPaquete(p) {
+  guardarPaqCct(p.paqCct);
   const ix = {}; p.cols.forEach((c, i) => { ix[c] = i; });
   const byT = {}, byC = {}, lista = [], H = p.homonimos || {};
   p.filas.forEach(f => {
@@ -1044,7 +1051,7 @@ $('acc-entrar').onclick = async () => {
   $('acc-msg').textContent = '⏳ Verificando…'; $('acc-entrar').disabled = true; cargaOn('Verificando la clave…', 'Conectando con la hoja central');
   try {
     SES = { claveOp: clave, op: USUARIO.NOMBRE.toUpperCase(), cupo: USUARIO.CUPO };
-    LOGIN = await llamar({ accion: 'login' }, 30000);
+    LOGIN = await llamar({ accion: 'login' }, 30000); guardarPaqCct(LOGIN.paqCct);
     lsSet('ent_login', LOGIN); lsSet('ent_sesion', SES);
     pintarMiniCal();
     $('acc-msg').textContent = `✅ Nominal: ${fmt(LOGIN.total)} registros (${Object.keys(LOGIN.programas).join(', ')}).`;
@@ -2231,8 +2238,8 @@ async function excelPendientes(TX) {
       const w = XLSX.utils.aoa_to_sheet(A); w['!cols'] = [{ wch: 6 }, { wch: 46 }, { wch: 12 }, { wch: 52 }];
       XLSX.utils.book_append_sheet(wb, w, k.slice(0, 31));
     });
-    const D = [['USO INTERNO · NO ENVIAR A PLANTELES (contiene CURP y número de tarjeta)'], ['CCT', 'ESCUELA', 'MUNICIPIO', 'PROGRAMA', 'BECARIO', 'CURP', 'TARJETA', 'CAJA', 'CONSECUTIVO', 'DÍA DE ATENCIÓN', 'ESTADO', 'DETALLE', 'FUERA DEL RESGUARDO']]
-      .concat(L.map(r => [r.cct, r.esc, r.mun, r.prog, r.n, r.c, String(r.t), r.caja, r.cons, r.dia ? fCorta(r.dia) : '', r.e, r.d, r.fuera]));
+    const D = [['USO INTERNO · NO ENVIAR A PLANTELES (contiene CURP y número de tarjeta)'], ['CCT', 'ESCUELA', 'MUNICIPIO', 'PROGRAMA', 'BECARIO', 'CURP', 'TARJETA', 'CAJA', 'CONSECUTIVO', 'DÍA DE ATENCIÓN', 'ESTADO', 'DETALLE', 'FUERA DEL RESGUARDO', 'PAQUETE']]
+      .concat(L.map(r => [r.cct, r.esc, r.mun, r.prog, r.n, r.c, String(r.t), r.caja, r.cons, r.dia ? fCorta(r.dia) : '', r.e, r.d, r.fuera, paqDe(r.cct)]));
     const wd = XLSX.utils.aoa_to_sheet(D); D.forEach((f, i) => { if (i > 1) { const c = XLSX.utils.encode_cell({ r: i, c: 6 }); if (wd[c]) { wd[c].t = 's'; wd[c].v = String(f[6]); } } });
     wd['!cols'] = [{ wch: 12 }, { wch: 40 }, { wch: 22 }, { wch: 10 }, { wch: 36 }, { wch: 20 }, { wch: 18 }, { wch: 6 }, { wch: 8 }, { wch: 12 }, { wch: 26 }, { wch: 40 }, { wch: 24 }];
     XLSX.utils.book_append_sheet(wb, wd, 'Detalle interno');
