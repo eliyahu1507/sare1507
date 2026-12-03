@@ -403,8 +403,8 @@ td.num,th.num{text-align:right}
       <div class="card-b" style="padding-bottom:0"><div id="b-corte-av"></div></div>
       <div class="tabla"><table><thead><tr><th>CCT</th><th class="num">Deben quedar</th><th class="num">Contadas</th><th class="num">Dif.</th><th></th></tr></thead><tbody id="b-corte"></tbody></table></div>
       <div class="card-b"><input class="main-input" id="b-corte-nota" placeholder="Nota del corte (opcional)" style="width:100%"><button class="btn prim full" id="b-corte-guardar">Guardar corte en la hoja</button><p class="hint" id="b-corte-msg"></p></div></div>
-    <div class="card"><div class="card-h"><span class="e">🔁</span><div><h2>Rezago</h2><small>Lista de pendientes por CCT para avisar a los planteles</small></div></div>
-      <div class="card-b"><div class="inc-btns"><button class="btn ok full" data-pend-xls style="margin-top:0">📊 Excel de pendientes por CCT</button></div><p class="hint" data-pend-msg></p></div></div>
+    <div class="card"><div class="card-h"><span class="e">🔁</span><div><h2>Rezago</h2><small>Pendientes por municipio para entrega-recepción y para avisar a los planteles</small></div></div>
+      <div class="card-b"><div class="inc-btns"><button class="btn prim full" data-pend-imp style="margin-top:0">🖨️ Imprimir pendientes por municipio (entrega-recepción)</button><button class="btn ok full" data-pend-xls>📊 Excel de pendientes por CCT</button></div><p class="hint" data-pend-msg></p></div></div>
     <div class="card"><div class="card-h"><span class="e">🏷️</span><div><h2>Etiquetas de las cajas</h2><small>Una por día, con las CCT que se atienden</small></div></div>
       <div class="card-b etq-btn"><button class="btn borde" data-etq="todas">🖨️ Imprimir las etiquetas de todos los días</button><button class="btn borde" data-etq="dia">🖨️ Solo la de este día</button></div></div>
   </section>
@@ -450,7 +450,7 @@ td.num,th.num{text-align:right}
       <div class="card-b"><button class="btn prim full" id="s-actualizar" style="margin-top:0">Actualizar</button></div></div>
     <div class="kpis" id="s-kpis"></div><div id="s-inc-alerta"></div><div id="s-sede"></div>
     <div class="card" id="s-rez-card"><div class="card-h"><span class="e">🔁</span><div><h2>Rezago por sede</h2><small>Entregas después del operativo principal por sede · pendientes por CCT</small></div></div>
-      <div class="card-b"><div class="inc-btns"><button class="btn prim full" id="s-rez-act" style="margin-top:0">🔄 Ver rezago (actualiza la pestaña Rezago)</button><button class="btn ok full" data-pend-xls>📊 Excel de pendientes por CCT (avisar a planteles)</button></div>
+      <div class="card-b"><div class="inc-btns"><button class="btn prim full" id="s-rez-act" style="margin-top:0">🔄 Ver rezago (actualiza la pestaña Rezago)</button><button class="btn ok full" data-pend-xls>📊 Excel de pendientes por CCT (avisar a planteles)</button><button class="btn borde full" data-pend-imp>🖨️ Imprimir pendientes por municipio (entrega-recepción)</button></div>
         <p class="hint" data-pend-msg></p><div id="s-rez"></div></div></div>
     <div class="card"><div class="card-h"><span class="e">🚨</span><div><h2>Incidencias <span id="s-n-inc"></span></h2><small>Reimpresión de contrato y entregas cruzadas · pestaña Incidencias de la hoja</small></div></div>
       <div class="card-b"><div class="inc-btns" style="margin-bottom:10px"><button class="btn inc-r full" id="s-inc-r">📝 Registrar reimpresión de contrato</button><button class="btn inc-c full" id="s-inc-c">🔴 Registrar entrega cruzada</button></div>
@@ -523,7 +523,7 @@ td.num,th.num{text-align:right}
 // ════════════════════════════════════════════════════════════
 //  CONFIGURACIÓN
 // ════════════════════════════════════════════════════════════
-const APP_VERSION = '01-dic-26 A';
+const APP_VERSION = '03-dic-26 A';
 const URL_ENTREGA = 'https://script.google.com/macros/s/AKfycbypYoiPjln68V1ou_QWtB3k7sQ_uwLlLap57yrl_3dufFmSlxzZKmoNohjZ5oDaYLc5Gw/exec';
 const CLAVE_APP = 'sare1507-0803a849ee47';
 // Supervisores base (siempre). Los demás permisos (supervisor, búsqueda) vienen de la pestaña Usuarios de la hoja al entrar con la clave.
@@ -1324,9 +1324,16 @@ function yaEnMesa(r, x) {
   beep(false); vibrar([120, 60, 120]);
 }
 // Lista agrupada por CCT (así están acomodadas las tarjetas)
+// 03-dic: Coacalco primero, luego Ecatepec; dentro de cada municipio por número de paquete (si existe) y CCT
+const rankMun = m => /COACALCO/i.test(m || '') ? 0 : /ECATEPEC/i.test(m || '') ? 1 : 2;
+const nomMunCorto = m => String(m || 'SIN MUNICIPIO').replace(/ DE (MORELOS|BERRIOZ[AÁ]BAL)/, '');
+function ordenCct(a, b, munA, munB) { return rankMun(munA) - rankMun(munB) || (Number(paqDe(a)) || 999) - (Number(paqDe(b)) || 999) || String(a).localeCompare(String(b)); }
+const hdrMun = (m, n) => `<div style="margin:14px 0 6px;padding:7px 12px;border-radius:10px;background:${rankMun(m) ? '#691C32' : '#BC955C'};color:#fff;font-weight:900;letter-spacing:.03em">🏛️ ${esc(nomMunCorto(m))}${n != null ? ` <span style="float:right">${fmt(n)}</span>` : ''}</div>`;
+const trMun = (m, cols, n) => `<tr><td colspan="${cols}" style="background:${rankMun(m) ? '#691C32' : '#BC955C'};color:#fff;font-weight:900">🏛️ ${esc(nomMunCorto(m))}${n != null ? ' · ' + fmt(n) + ' en caja' : ''}</td></tr>`;
 function porCct(lista, extra) {
   const g = {}; lista.forEach(r => { (g[r.cct] = g[r.cct] || []).push(r); });
-  return Object.keys(g).sort().map(c => `<div class="grp"><div class="grp-h">${cctHtml(c)}<span class="cnt">${g[c].length}</span><span class="sub" style="font-size:.74rem;color:var(--texto-s)">${esc(g[c][0].esc)}</span></div><div class="lista">${g[c].sort((a, b) => a.nn.localeCompare(b.nn)).map(r =>
+  const ks = Object.keys(g).sort((a, b) => ordenCct(a, b, g[a][0].mun, g[b][0].mun));
+  return ks.map((c, i) => (i === 0 || g[ks[i - 1]][0].mun !== g[c][0].mun ? hdrMun(g[c][0].mun, ks.filter(k => g[k][0].mun === g[c][0].mun).reduce((a, k) => a + g[k].length, 0)) : '') + `<div class="grp"><div class="grp-h">${cctHtml(c)}<span class="cnt">${g[c].length}</span><span class="sub" style="font-size:.74rem;color:var(--texto-s)">${esc(g[c][0].esc)}</span></div><div class="lista">${g[c].sort((a, b) => a.nn.localeCompare(b.nn)).map(r =>
     `<div class="it"><div><div class="nm">${esc(r.n)} ${chipHom(r)}</div><div class="sub">${esc(extra ? extra(r) : textoEstado(EST[r.t]))}</div></div>${chipEstado(EST[r.t])}</div>`).join('')}</div></div>`).join('');
 }
 function pintarBusqueda() {
@@ -1345,24 +1352,25 @@ function pintarBusqueda() {
 function cajaPorCct() {
   const m = {};
   PAQ.lista.forEach(r => {
-    const x = (m[r.cct] = m[r.cct] || { cct: r.cct, esc: r.esc, tar: 0, ent: 0, mesa: 0, dev: 0, pend: [], canasta: [] });
+    const x = (m[r.cct] = m[r.cct] || { cct: r.cct, esc: r.esc, mun: r.mun, tar: 0, ent: 0, mesa: 0, dev: 0, pend: [], canasta: [] });
     if (r.rec !== 'RECIBIDA') return;
     x.tar++; const s = EST[r.t];
     if (s && s.e === E.ENTREGADA) x.ent++; else if (s && s.e === E.MESA) { x.mesa++; x.canasta.push(r); } else { if (s && s.e === E.DEVUELTA) x.dev++; x.pend.push(r); }
   });
-  return Object.keys(m).sort().map(k => m[k]);
+  return Object.keys(m).sort((a, b) => ordenCct(a, b, m[a].mun, m[b].mun)).map(k => m[k]);
 }
 let _corteGuardado = null;
 function pintarCaja() {
   const l = cajaPorCct(), t = l.reduce((a, x) => ({ tar: a.tar + x.tar, ent: a.ent + x.ent, mesa: a.mesa + x.mesa, caja: a.caja + x.pend.length }), { tar: 0, ent: 0, mesa: 0, caja: 0 });
-  $('b-caja').innerHTML = l.map(x => `<tr><td>${cctHtml(x.cct)}</td><td class="num">${fmt(x.tar)}</td><td class="num">${fmt(x.ent)}</td><td class="num${x.mesa ? ' pend-n' : ''}">${fmt(x.mesa)}</td><td class="num"><b>${fmt(x.pend.length)}</b></td></tr>`).join('') +
+  const enCajaMun = mu => l.filter(y => y.mun === mu).reduce((a, y) => a + y.pend.length, 0);
+  $('b-caja').innerHTML = l.map((x, i) => (i === 0 || l[i - 1].mun !== x.mun ? trMun(x.mun, 5, enCajaMun(x.mun)) : '') + `<tr><td>${cctHtml(x.cct)}</td><td class="num">${fmt(x.tar)}</td><td class="num">${fmt(x.ent)}</td><td class="num${x.mesa ? ' pend-n' : ''}">${fmt(x.mesa)}</td><td class="num"><b>${fmt(x.pend.length)}</b></td></tr>`).join('') +
     `<tr><td><b>TOTAL</b></td><td class="num"><b>${fmt(t.tar)}</b></td><td class="num"><b>${fmt(t.ent)}</b></td><td class="num"><b>${fmt(t.mesa)}</b></td><td class="num"><b>${fmt(t.caja)}</b></td></tr>`;
   const cont = lsGet('ent_corte_' + SES.fecha, {});
   // 14-nov: al cierre, las de mesa/canasta que no se entregaron REGRESAN a la caja de su CCT: ya cuentan en "Deben quedar"
   $('b-corte-av').innerHTML = (t.mesa ? `<div class="res aviso" style="margin-bottom:10px"><div class="t">🧺 ${t.mesa} sin entregar en mesa / canasta</div><p>Primero que cada mesa haga su conteo de expedientes. Las que sigan sin entregar <b>regrésalas a la caja de su CCT</b> antes de contar: ya están incluidas en "Deben quedar" (en "Ver" aparecen como 🧺).</p></div>`
     : _corteGuardado ? `<div class="res ok" style="margin-bottom:10px"><div class="t">✅ Corte guardado ${esc(_corteGuardado)}</div><p>Si vuelves a contar, guárdalo otra vez: queda el último.</p></div>` : '');
-  $('b-corte').innerHTML = l.map(x => { const deben = x.pend.length + x.canasta.length, v = cont[x.cct], d = v === undefined || v === '' ? '' : Number(v) - deben;
-    return `<tr><td>${cctHtml(x.cct)}</td><td class="num"><b>${fmt(deben)}</b></td><td class="num"><input class="main-input" data-cct="${esc(x.cct)}" inputmode="numeric" value="${v == null ? '' : esc(v)}" style="width:76px;min-width:0;padding:6px;text-align:right"></td><td class="num ${d === '' ? '' : d === 0 ? 'dif-ok' : 'dif-mal'}">${d === '' ? '' : d === 0 ? '✓' : (d > 0 ? '+' : '') + d}</td><td><button class="btn borde" data-ver="${esc(x.cct)}" style="padding:4px 8px;font-size:.68rem">Ver</button></td></tr>`; }).join('');
+  $('b-corte').innerHTML = l.map((x, i) => { const H = i === 0 || l[i - 1].mun !== x.mun ? trMun(x.mun, 5) : ''; const deben = x.pend.length + x.canasta.length, v = cont[x.cct], d = v === undefined || v === '' ? '' : Number(v) - deben;
+    return H + `<tr><td>${cctHtml(x.cct)}</td><td class="num"><b>${fmt(deben)}</b></td><td class="num"><input class="main-input" data-cct="${esc(x.cct)}" inputmode="numeric" value="${v == null ? '' : esc(v)}" style="width:76px;min-width:0;padding:6px;text-align:right"></td><td class="num ${d === '' ? '' : d === 0 ? 'dif-ok' : 'dif-mal'}">${d === '' ? '' : d === 0 ? '✓' : (d > 0 ? '+' : '') + d}</td><td><button class="btn borde" data-ver="${esc(x.cct)}" style="padding:4px 8px;font-size:.68rem">Ver</button></td></tr>`; }).join('');
   $('b-corte').querySelectorAll('input').forEach(i => i.onchange = () => { const c = lsGet('ent_corte_' + SES.fecha, {}); c[i.dataset.cct] = i.value.replace(/\D/g, ''); lsSet('ent_corte_' + SES.fecha, c); pintarCaja(); });
   $('b-corte').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => {
     const x = cajaPorCct().find(y => y.cct === b.dataset.ver); if (!x) return;
@@ -1586,6 +1594,7 @@ function graficaAcumulado(dias) {
     (i === n - 1 || i % salto === 0 ? `<text x="${q[0]}" y="${q[1] - 7}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${C_SU}">${q[2]}%</text>` : '')).join('');
   return `<svg class="tb-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Porcentaje acumulado entregado al cierre de cada día">${grid}${area}${linea}${marcas}</svg>`;
 }
+let _tbAbiertos = null;
 function pintarTablero() {
   const t = _tab; if (!t) return;
   $('t-hora').textContent = 'Datos de la hoja a las ' + String(t.hora).slice(-8, -3) + ' · cada tarjeta cuenta en su día de atención';
@@ -1601,15 +1610,17 @@ function pintarTablero() {
     ${op.map(d => `<tr><td>${dm(d.fecha)}</td><td>${esc(String(d.municipio).replace(/ DE (MORELOS|BERRIOZ[AÁ]BAL)/, ''))}</td><td class="num">${fmt(d.rec)}</td><td class="num">${fmt(d.ent)}</td><td class="num">${fmt(d.suDia)}</td><td class="num">${fmt(d.despues)}</td><td class="num">${fmt(d.pend)}</td><td class="num"><b>${pctN(d.ent, d.rec)}%</b></td></tr>`).join('')}
     <tr><td colspan="2"><b>TOTAL</b></td><td class="num"><b>${fmt(rec)}</b></td><td class="num"><b>${fmt(ent)}</b></td><td class="num">${fmt(op.reduce((a, d) => a + d.suDia, 0))}</td><td class="num">${fmt(op.reduce((a, d) => a + d.despues, 0))}</td><td class="num"><b>${fmt(rec - ent)}</b></td><td class="num"><b>${pctN(ent, rec)}%</b></td></tr></tbody></table></div>
     <label class="lbl" style="margin-top:12px">🏫 Detalle por CCT (toca un día)</label>
-    ${op.slice().reverse().map(d => { const l = (t.ccts || {})[d.fecha] || []; return `<details class="tb-d"${d.fecha === t.hoy ? ' open' : ''}><summary>${dm(d.fecha)} · ${l.length} CCT · ${pctN(d.ent, d.rec)}%</summary>${l.map(x => filaCct(x, x.ent > x.suDia ? ' · ' + fmt(x.ent - x.suDia) + ' después' : '')).join('') || '<div class="vacio">Sin datos.</div>'}</details>`; }).join('')}</div></div>`;
+    ${op.slice().reverse().map(d => { const l = (t.ccts || {})[d.fecha] || []; return `<details class="tb-d" data-f="${d.fecha}"${(_tbAbiertos ? _tbAbiertos.has(d.fecha) : d.fecha === t.hoy) ? ' open' : ''}><summary>${dm(d.fecha)} · ${l.length} CCT · ${pctN(d.ent, d.rec)}%</summary>${l.map(x => filaCct(x, x.ent > x.suDia ? ' · ' + fmt(x.ent - x.suDia) + ' después' : '')).join('') || '<div class="vacio">Sin datos.</div>'}</details>`; }).join('')}</div></div>`;
   h += `<div class="card"><div class="card-h"><span class="e">📦</span><div><h2>Lo que se entregó cada día</h2><small>En sede, de ese día y de días anteriores; fuera de operativo = CABB / rezago</small></div></div><div class="card-b"><div class="tabla"><table><thead><tr><th>Día</th><th class="num">Entregadas</th><th class="num">De ese día</th><th class="num">De otros días</th><th class="num">Fuera de oper.</th><th class="num">% acumulado</th></tr></thead><tbody>
-    ${t.dias.filter(d => d.sede > 0 || d.rec > 0).map(d => `<tr><td>${dm(d.fecha)}${d.rec ? '' : ' <span class="chip c-gr">sin operativo</span>'}</td><td class="num"><b>${fmt(d.sede)}</b></td><td class="num">${fmt(d.sede - d.sedeOtros)}</td><td class="num">${fmt(d.sedeOtros)}</td><td class="num">${fmt(d.fuera)}</td><td class="num">${pctN(d.acumEnt, d.acumRec)}%</td></tr>`).join('')}</tbody></table></div></div></div>`;
+    ${t.dias.filter(d => d.sede > 0 || d.rec > 0).map(d => `<tr><td>${dm(d.fecha)}${d.rec ? '' : ' <span class="chip c-gr">REZAGO</span>'}</td><td class="num"><b>${fmt(d.sede)}</b></td><td class="num">${fmt(d.sede - d.sedeOtros)}</td><td class="num">${fmt(d.sedeOtros)}</td><td class="num">${fmt(d.fuera)}</td><td class="num">${pctN(d.acumEnt, d.acumRec)}%</td></tr>`).join('')}</tbody></table></div></div></div>`;
   const mu = t.municipios || {};
   h += `<div class="card"><div class="card-h"><span class="e">🗺️</span><div><h2>Por municipio</h2><small>Todo el nominal del municipio (incluye días por atender)</small></div></div><div class="card-b">${Object.keys(mu).sort().map(k => { const x = mu[k];
     return `<div class="tb-bar" style="grid-template-columns:92px 1fr 46px"><span>${esc(k.replace(/ DE (MORELOS|BERRIOZ[AÁ]BAL)/, ''))}</span><div class="tr" title="${x.ent} de ${x.rec}"><span style="width:${pctN(x.ent - x.fuera, x.rec)}%;background:${C_SU}"></span><span style="width:${pctN(x.fuera, x.rec)}%;background:${C_DES}"></span></div><span class="p">${pctN(x.ent, x.rec)}%</span></div><p class="hint" style="margin:0 0 6px">${fmt(x.ent)} de ${fmt(x.rec)} · pendientes ${fmt(x.rec - x.ent)}${x.fuera ? ' · ' + fmt(x.fuera) + ' fuera de operativo (dorado)' : ''}</p>`; }).join('') || '<div class="vacio">Sin datos.</div>'}</div></div>`;
   h += `<div class="card"><div class="card-h"><span class="e">🏆</span><div><h2>Ranking de operadores</h2><small>Entregas de todo el operativo</small></div></div><div class="card-b">${(t.ranking || []).map((r, i) => `<div class="tb-rk"><span>${medalla(i)}</span><span>${esc(r.op)}<br><small style="color:#777">${r.dias} día${r.dias === 1 ? '' : 's'}</small></span><b>${fmt(r.n)}</b></div>`).join('') || '<div class="vacio">Sin entregas.</div>'}</div></div>`;
   if (t.futuros && t.futuros.length) h += `<div class="card"><div class="card-h"><span class="e">🗓️</span><div><h2>Próximos días</h2><small>Tarjetas recibidas por atender</small></div></div><div class="card-b">${t.futuros.map(d => `<div class="tb-rk" style="grid-template-columns:52px 1fr auto"><span>${dm(d.fecha)}</span><span>${esc(String(d.municipio || '').replace(/ DE (MORELOS|BERRIOZ[AÁ]BAL)/, ''))}</span><b>${fmt(d.rec)}</b></div>`).join('')}</div></div>`;
   $('t-cont').innerHTML = h;
+  // 03-dic: el detalle que abriste se queda abierto aunque el tablero se actualice solo; se cierra solo cuando tú lo cierras
+  $('t-cont').querySelectorAll('details.tb-d').forEach(d => d.addEventListener('toggle', () => { if (!_tbAbiertos) _tbAbiertos = new Set([...$('t-cont').querySelectorAll('details.tb-d[open]')].map(x => x.dataset.f)); d.open ? _tbAbiertos.add(d.dataset.f) : _tbAbiertos.delete(d.dataset.f); }));
 }
 function textoTablero(t) {
   const op = t.dias.filter(d => d.rec > 0), rec = op.reduce((a, d) => a + d.rec, 0), ent = op.reduce((a, d) => a + d.ent, 0);
@@ -1664,7 +1675,7 @@ function libroOperativo(t) {
   XLSX.utils.book_append_sheet(wb, w0, 'Resumen');
   // Por día
   const D = [['DÍA DE ATENCIÓN', 'MUNICIPIO', 'CONVOCADOS', 'TARJETAS RECIBIDAS', 'ENTREGADAS', 'EN SU DÍA', 'OTRO DÍA DESPUÉS', 'PENDIENTES', '% ENTREGADO', 'ENTREGADAS ESE DÍA EN SEDE', 'DE ESE DÍA', 'DE OTROS DÍAS', 'FUERA DE OPERATIVO', '% ACUMULADO AL CIERRE']];
-  t.dias.forEach(d => D.push([fDMA(d.fecha), d.rec ? d.municipio : 'SIN OPERATIVO', d.conv, d.rec, d.ent, d.suDia, d.despues, d.pend, d.rec ? fr(d.ent, d.rec) : '', d.sede, d.sede - d.sedeOtros, d.sedeOtros, d.fuera, fr(d.acumEnt, d.acumRec)]));
+  t.dias.forEach(d => D.push([fDMA(d.fecha), d.rec ? d.municipio : 'REZAGO', d.conv, d.rec, d.ent, d.suDia, d.despues, d.pend, d.rec ? fr(d.ent, d.rec) : '', d.sede, d.sede - d.sedeOtros, d.sedeOtros, d.fuera, fr(d.acumEnt, d.acumRec)]));
   D.push(['TOTAL', '', op.reduce((a, d) => a + d.conv, 0), rec, ent, op.reduce((a, d) => a + d.suDia, 0), op.reduce((a, d) => a + d.despues, 0), rec - ent, fr(ent, rec), t.dias.reduce((a, d) => a + d.sede, 0), '', t.dias.reduce((a, d) => a + d.sedeOtros, 0), t.dias.reduce((a, d) => a + d.fuera, 0), '']);
   (t.futuros || []).forEach(d => D.push([fDMA(d.fecha), d.municipio + ' (POR ATENDER)', d.conv, d.rec]));
   XLSX.utils.book_append_sheet(wb, hojaXLS(D, [14, 28, 12, 12, 12, 11, 12, 12, 12, 14, 11, 12, 12, 14], { pct: [8, 13], filtro: true }), 'Por día');
@@ -1872,9 +1883,26 @@ function elegirParaIncidencia(tipo) {
   const ir = selectorPersona('inc-bq', 'inc-bl', r => abrirIncidencia(tipo, r));
   $('inc-bq-b').onclick = ir; setTimeout(() => $('inc-bq').focus(), 50);
 }
+// 03-dic: lista completa (todos los que han registrado algo, como los tiene el sistema: APELLIDOS NOMBRES) + los del cuadre de hoy
 function opsConocidos() {
-  const s = new Set(); if (_cuadre) Object.keys(_cuadre.porOperador || {}).forEach(k => s.add(k.split(' · ')[0]));
-  return [...s].sort();
+  const s = new Set(((LOGIN && LOGIN.operadores) || []).map(x => String(x).toUpperCase()));
+  if (_cuadre) Object.keys(_cuadre.porOperador || {}).forEach(k => s.add(k.split(' · ')[0]));
+  return [...s].filter(Boolean).sort();
+}
+// Mismo nombre escrito en otro orden ("MARIA GUADALUPE BRENDA SANCHEZ BERNABE") → como lo tiene el sistema ("SANCHEZ BERNABE MARIA GUADALUPE BRENDA")
+const firmaNom = n => norm(n).split(' ').filter(Boolean).sort().join(' ');
+function canonOp(n) { const t = String(n || '').trim(); if (!t) return t; const f = firmaNom(t), k = opsConocidos().find(o => firmaNom(o) === f); return k || t.toUpperCase(); }
+// Buscador de operador: encuentra con cualquier parte del nombre, en cualquier orden (sustituye al datalist, que en algunos celulares no aparece)
+function buscadorOps(inp, ops) {
+  const box = document.createElement('div'); box.className = 'lista'; box.style.cssText = 'max-height:220px;overflow:auto;margin-top:4px;display:none';
+  inp.after(box);
+  const pinta = () => { const q = norm(inp.value).split(' ').filter(w => w.length > 1);
+    const l = q.length ? ops.filter(o => { const n = norm(o); return q.every(w => n.includes(w)); }).slice(0, 12) : ops.slice(0, 12);
+    box.innerHTML = l.map(o => `<button type="button" class="it" style="width:100%;text-align:left;border:0;background:#fff;padding:9px 10px;font-weight:700">${esc(o)}</button>`).join('') || '<div class="vacio" style="padding:8px">No aparece: escríbelo completo (apellidos y nombres)</div>';
+    box.style.display = 'block';
+    box.querySelectorAll('button').forEach(b => b.onmousedown = b.onclick = e => { e.preventDefault(); inp.value = b.textContent; box.style.display = 'none'; }); };
+  inp.addEventListener('input', pinta); inp.addEventListener('focus', pinta);
+  inp.addEventListener('blur', () => setTimeout(() => { box.style.display = 'none'; }, 200));
 }
 function abrirIncidencia(tipo, r) {
   const x = EST[r.t], cru = tipo === 'CRUZADA', sup = SES.rol === 'SUPERVISOR';
@@ -1902,13 +1930,14 @@ function abrirIncidencia(tipo, r) {
     `<label class="lbl">${cru ? '¿Cómo pasó?' : '¿Qué error tiene el acuse?'}</label><div class="causales" id="inc-mot">${motivos}</div>${htmlOtroMotivo()}
      <label class="lbl">${cru ? '¿Quién entregó la tarjeta?' : '¿Quién llenó el acuse?'}</label>
      ${sup ? '' : `<label class="op-r"><input type="radio" name="inc-q" value="YO" checked> Yo (${esc(SES.op)})</label><label class="op-r"><input type="radio" name="inc-q" value="OTRO"> Otro operador</label>`}
-     <input class="main-input" id="inc-quien" list="inc-ops" autocomplete="off" placeholder="Nombre del operador" style="width:100%;${sup ? '' : 'display:none'}"><datalist id="inc-ops">${ops.map(o => `<option value="${esc(o)}">`).join('')}</datalist>
+     <input class="main-input" id="inc-quien" autocomplete="off" placeholder="Busca: apellido o nombre del operador" style="width:100%;${sup ? '' : 'display:none'}">
      <input class="main-input" id="inc-nota" placeholder="Nota (opcional)" style="width:100%;margin-top:8px">
      <button class="btn ${cru ? 'mal' : 'prim'} full" id="inc-ok" style="margin-top:12px">${cru ? '🔴 Registrar entrega cruzada' : '📝 Registrar reimpresión'}</button>
      <button class="btn full" id="inc-no" style="margin-top:6px">Cancelar</button>`);
   let motivo = '', recibio = null;
   $('inc-mot').querySelectorAll('button').forEach(b => b.onclick = () => { motivo = b.dataset.c; $('inc-mot').querySelectorAll('button').forEach(y => y.setAttribute('aria-pressed', y === b));
     $('inc-otro-box').hidden = motivo !== 'OTRO'; if (motivo === 'OTRO') $('inc-otro').focus(); });
+  buscadorOps($('inc-quien'), ops);
   document.querySelectorAll('input[name=inc-q]').forEach(i => i.onchange = () => { const otro = document.querySelector('input[name=inc-q]:checked').value === 'OTRO'; $('inc-quien').style.display = otro ? '' : 'none'; if (otro) $('inc-quien').focus(); });
   if (cru) {
     const ir = selectorPersona('inc-rq', 'inc-rl', y => {
@@ -1924,7 +1953,7 @@ function abrirIncidencia(tipo, r) {
   $('inc-ok').onclick = () => {
     if (!motivo) { toast(cru ? 'Elige cómo pasó' : 'Elige qué error tiene el acuse', true); return; }
     const me = motivoElegido(motivo); if (!me) { toast('Escribe el motivo', true); $('inc-otro').focus(); return; }
-    const qRad = document.querySelector('input[name=inc-q]:checked'), quien = (sup || (qRad && qRad.value === 'OTRO')) ? $('inc-quien').value.trim().toUpperCase() : SES.op;
+    const qRad = document.querySelector('input[name=inc-q]:checked'), quien = (sup || (qRad && qRad.value === 'OTRO')) ? canonOp($('inc-quien').value) : SES.op;
     if (!quien) { toast('Escribe quién ' + (cru ? 'entregó la tarjeta' : 'llenó el acuse'), true); $('inc-quien').focus(); return; }
     const nota = $('inc-nota').value.trim(), extra = { motivo: me.motivo, quien, nota };
     if (me.nuevo) { extra.motivoNuevo = true; recordarMotivo(tipo, me.motivo); }
@@ -1980,7 +2009,7 @@ function pintarIncidencias() {
   $('s-n-inc').textContent = '(' + (cru.length + rei.length) + ' por atender)';
   const it = (x, cls, acc) => `<div class="inc-it ${cls}"><div class="nm">${esc(x.BECARIO || 'Tarjeta …' + x.TARJETA.slice(-8))}</div>
     <div class="sub">${esc(x.FOLIO)} · ${esc(x.CURP)} · ${esc(x.CCT)}${x.CAJA ? ' · caja ' + esc(x.CAJA) : ''}${x.CONSECUTIVO ? ' · cons. ' + esc(x.CONSECUTIVO) : ''} · tarjeta …${esc(x.TARJETA.slice(-6))}</div>
-    <div class="sub"><b>${esc(x.MOTIVO)}</b> · ${x.TIPO === 'CRUZADA' ? 'entregó' : 'llenó'}: ${esc(x.SE_EQUIVOCO)} · ${esc(x.REGISTRO)}</div>
+    <div class="sub"><b>${esc(x.MOTIVO)}</b> · ${x.TIPO === 'CRUZADA' ? 'entregó' : 'llenó'}: ${esc(canonOp(x.SE_EQUIVOCO))} · ${esc(x.REGISTRO)}</div>
     ${x.TIPO === 'CRUZADA' ? `<div class="sub">Se la llevó: <b>${esc(x.RECIBIO_NOMBRE || x.RECIBIO_CURP || '—')}</b>${x.RECIBIO_CURP ? ' · ' + esc(x.RECIBIO_CURP) : ''}</div>` : ''}
     <div class="sub">Estatus: <b>${esc(x.ESTATUS)}</b>${x.NOTA ? ' · ' + esc(x.NOTA) : ''}</div><div class="acc">${acc || ''}<button class="btn borde" data-motivo="${esc(x.FOLIO)}">✏️ Cambiar motivo</button></div></div>`;
   let h = '';
@@ -2036,7 +2065,7 @@ $('s-inc-sol').onclick = async () => {
   const rei = (_inc || []).filter(x => x.TIPO === 'REIMPRESION' && x.ESTATUS === 'SOLICITAR REIMPRESIÓN');
   if (!rei.length) { toast('No hay contratos por reimprimir'); return; }
   const L = ['*SARE 1507 · SOLICITUD DE REIMPRESIÓN DE CONTRATO*', fechaLarga(hoyISO()) + ' · ' + rei.length + ' contrato' + (rei.length > 1 ? 's' : ''), ''];
-  rei.forEach((x, i) => L.push((i + 1) + '. *' + x.BECARIO + '*', '   CURP: ' + x.CURP + ' · ' + x.CCT + (x.ESCUELA ? ' · ' + x.ESCUELA : ''), '   Tarjeta: ' + x.TARJETA + ' · ' + x.FOLIO, '   Motivo: ' + x.MOTIVO.toLowerCase() + ' (' + x.SE_EQUIVOCO + ')', ''));
+  rei.forEach((x, i) => L.push((i + 1) + '. *' + x.BECARIO + '*', '   CURP: ' + x.CURP + ' · ' + x.CCT + (x.ESCUELA ? ' · ' + x.ESCUELA : ''), '   Tarjeta: ' + x.TARJETA + ' · ' + x.FOLIO, '   Motivo: ' + x.MOTIVO.toLowerCase() + ' (' + canonOp(x.SE_EQUIVOCO) + ')', ''));
   L.push('_Las tarjetas quedan en resguardo hasta recibir el contrato nuevo._');
   const t = L.join('\n');
   abrirModal('📤 Solicitud de reimpresión', rei.length + ' por reimprimir', `<div style="white-space:pre-wrap;font-size:.8rem;line-height:1.4;background:var(--gris);border-radius:10px;padding:10px 12px;max-height:45vh;overflow:auto">${esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/_([^_\n]+)_/g, '<i>$1</i>')}</div>
@@ -2164,8 +2193,8 @@ function textoCierre(c) {
   if (inc.length || c.incPorRecuperar) {
     const rei = inc.filter(x => x.tipo === 'REIMPRESION'), cru = inc.filter(x => x.tipo === 'CRUZADA');
     L.push('*🚨 Incidencias del día*');
-    if (rei.length) { L.push('   • 📝 Reimpresión de contrato: ' + rei.length); rei.forEach(x => L.push('      – ' + x.nombre + ' (' + x.cct + '): ' + x.motivo.toLowerCase() + ' · ' + x.quien)); }
-    if (cru.length) { L.push('   • 🔴 Entregas cruzadas: ' + cru.length + ' · por recuperar: ' + cru.filter(x => x.estatus === 'POR RECUPERAR').length); cru.forEach(x => L.push('      – Tarjeta de ' + x.nombre + ' → se la llevó ' + x.recibio + ' · ' + x.quien + ' · ' + x.estatus.toLowerCase())); }
+    if (rei.length) { L.push('   • 📝 Reimpresión de contrato: ' + rei.length); rei.forEach(x => L.push('      – ' + x.nombre + ' (' + x.cct + '): ' + x.motivo.toLowerCase() + ' · ' + canonOp(x.quien))); }
+    if (cru.length) { L.push('   • 🔴 Entregas cruzadas: ' + cru.length + ' · por recuperar: ' + cru.filter(x => x.estatus === 'POR RECUPERAR').length); cru.forEach(x => L.push('      – Tarjeta de ' + x.nombre + ' → se la llevó ' + x.recibio + ' · ' + canonOp(x.quien) + ' · ' + x.estatus.toLowerCase())); }
     if (c.incPorRecuperar) L.push('   • ⚠️ Total de tarjetas por recuperar en el operativo: ' + c.incPorRecuperar);
     L.push('');
   }
@@ -2248,6 +2277,59 @@ async function excelPendientes(TX) {
     const r = await compartirArchivo(blob, nombre, 'Pendientes de entrega por CCT: ' + fmt(L.length) + ' tarjetas de ' + ccts.length + ' escuelas.');
     msgPend(r === 'cancelado' ? 'Se canceló el envío.' : '✅ ' + fmt(L.length) + ' tarjetas pendientes de ' + ccts.length + ' CCT. Una hoja por CCT para avisar al plantel (sin CURP); la hoja "Detalle interno" es solo para la oficina.');
   } catch (e) { msgPend('⛔ ' + e.message); }
+}
+// ── 03-dic: ENTREGA-RECEPCIÓN impresa de las tarjetas pendientes, por municipio y por CCT (Coacalco primero)
+document.querySelectorAll('[data-pend-imp]').forEach(b => b.onclick = pedirImpresionPend);
+async function pedirImpresionPend() {
+  abrirModal('🖨️ Entrega-recepción de tarjetas pendientes', 'Lista por municipio y por CCT, con firmas', '<div class="vacio">⏳ Consultando las tarjetas pendientes en la hoja…</div>');
+  let L; try { L = await traerPendientes(true); } catch (e) { $('modal-b').innerHTML = '<div class="res mal"><p>⛔ ' + esc(e.message) + '</p></div>'; return; }
+  const muns = [...new Set(L.map(r => r.mun))].sort((a, b) => rankMun(a) - rankMun(b));
+  const cuenta = m => L.filter(r => !m || r.mun === m).length;
+  const ult = lsGet('ent_er', {});
+  $('modal-b').innerHTML = `<label class="lbl">Municipio</label><select class="main-input" id="er-mun" style="width:100%">${muns.map(m => `<option value="${esc(m)}">${esc(nomMunCorto(m))} · ${fmt(cuenta(m))} tarjetas</option>`).join('')}<option value="">Todos los municipios · ${fmt(L.length)} tarjetas</option></select>
+    <label class="lbl">Entrega</label><input class="main-input" id="er-ent" style="width:100%" value="${esc(ult.ent || 'SARE 1507 · Centro de Servicios Administrativos Las Américas')}">
+    <label class="lbl">Recibe (sede)</label><input class="main-input" id="er-rec" style="width:100%" value="${esc(ult.rec || 'CABB COACALCO')}">
+    <label class="op-r"><input type="checkbox" id="er-inc" checked> Incluir las tarjetas con incidencia (reimpresión, cruzada, retenida), marcadas aparte</label>
+    <button class="btn prim full" id="er-ok" style="margin-top:12px">🖨️ Imprimir</button>
+    <p class="hint">Sale un resumen por CCT (con su paquete) y después la lista de cada CCT, con espacio para firmas de quien entrega y quien recibe.</p>`;
+  $('er-mun').onchange = () => { if (/COACALCO/i.test($('er-mun').value)) $('er-rec').value = 'CABB COACALCO'; };
+  $('er-ok').onclick = () => { lsSet('ent_er', { ent: $('er-ent').value, rec: $('er-rec').value }); imprimirPendientes(L, $('er-mun').value, $('er-ent').value.trim(), $('er-rec').value.trim(), $('er-inc').checked); };
+}
+function imprimirPendientes(L, mun, quienEnt, quienRec, conInc) {
+  const sel = L.filter(r => (!mun || r.mun === mun) && (conInc || !ES_INC(r.e)));
+  if (!sel.length) { toast('No hay tarjetas pendientes con esos filtros', true); return; }
+  const g = {}; sel.forEach(r => { (g[r.cct] = g[r.cct] || []).push(r); });
+  const ks = Object.keys(g).sort((a, b) => ordenCct(a, b, g[a][0].mun, g[b][0].mun));
+  const fh = new Date(), cuando = fechaLarga(hoyISO()) + ' · ' + fh.toTimeString().slice(0, 5) + ' h';
+  const firmas = `<div class="f"><div><b>ENTREGA</b><br>${esc(quienEnt)}<br><br><br>Nombre, cargo y firma</div><div><b>RECIBE</b><br>${esc(quienRec)}<br><br><br>Nombre, cargo y firma</div></div>`;
+  const munsSel = [...new Set(ks.map(k => g[k][0].mun))];
+  let h = '';
+  munsSel.forEach((m, mi) => {
+    const kk = ks.filter(k => g[k][0].mun === m), tot = kk.reduce((a, k) => a + g[k].length, 0), inc = kk.reduce((a, k) => a + g[k].filter(r => ES_INC(r.e)).length, 0);
+    h += `<section${mi ? ' class="pb"' : ''}><h1>SARE 1507 · ENTREGA-RECEPCIÓN DE TARJETAS PENDIENTES</h1>
+      <p class="s">Becas para el Bienestar · BUEEMS / JEF noviembre 2026 · rezago</p>
+      <table class="dat"><tr><td><b>Municipio:</b> ${esc(nomMunCorto(m))}</td><td><b>Fecha:</b> ${esc(cuando)}</td></tr><tr><td><b>Entrega:</b> ${esc(quienEnt)}</td><td><b>Recibe:</b> ${esc(quienRec)}</td></tr></table>
+      <h2>Resumen por CCT · ${fmt(tot)} tarjetas en ${kk.length} paquetes${inc ? ' (' + inc + ' con incidencia)' : ''}</h2>
+      <table><tr><th>Paquete</th><th>CCT</th><th>Escuela</th><th class="n">Tarjetas</th><th class="n">Recibidas (conteo)</th></tr>
+      ${kk.map(k => `<tr><td class="c"><b>${esc(paqDe(k) || '—')}</b></td><td>${esc(k)}</td><td>${esc(g[k][0].esc)}</td><td class="n"><b>${g[k].length}</b></td><td></td></tr>`).join('')}
+      <tr><td colspan="3"><b>TOTAL ${esc(nomMunCorto(m))}</b></td><td class="n"><b>${fmt(tot)}</b></td><td></td></tr></table>
+      ${firmas}</section>`;
+    kk.forEach(k => {
+      const x = g[k].slice().sort((a, b) => norm(a.n).localeCompare(norm(b.n)));
+      h += `<section class="pb"><h2>📦 Paquete ${esc(paqDe(k) || '—')} · ${esc(k)} · ${esc(x[0].esc)}</h2><p class="s">${esc(nomMunCorto(m))} · ${x.length} tarjetas</p>
+        <table><tr><th>#</th><th>Becario</th><th>Tarjeta</th><th>Observación</th><th class="c">✓</th></tr>
+        ${x.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${esc(r.n)}</td><td>…${esc(String(r.t).slice(-8))}</td><td>${ES_INC(r.e) ? esc(r.e) + (r.d ? ': ' + esc(r.d) : '') : ''}</td><td></td></tr>`).join('')}</table>
+        <p class="s">Recibidas de este paquete: ______ de ${x.length}</p></section>`;
+    });
+  });
+  const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para imprimir', true); return; }
+  w.document.write(`<html><head><meta charset="utf-8"><title>Entrega-recepción ${esc(mun ? nomMunCorto(mun) : 'todos')}</title><style>
+    body{font:11px Arial,sans-serif;margin:14mm 12mm;color:#111}h1{font-size:15px;color:#691C32;margin:0}h2{font-size:13px;color:#691C32;margin:12px 0 4px}.s{color:#555;margin:2px 0 6px}
+    table{border-collapse:collapse;width:100%;margin:4px 0}th,td{border:1px solid #999;padding:3px 5px;vertical-align:top}th{background:#691C32;color:#fff;text-align:left}.n{text-align:right}.c{text-align:center}
+    table.dat td{border:0;padding:2px 0}.f{display:flex;gap:30px;margin-top:34px}.f div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px;font-size:10px}
+    .pb{page-break-before:always}tr{page-break-inside:avoid}@page{size:letter;margin:0}</style></head><body>${h}<script>window.print()<\/script></body></html>`);
+  w.document.close();
+  $('modal').hidden = true;
 }
 // ── Vista del rezago (supervisor)
 $('s-rez-act').onclick = verRezago;
