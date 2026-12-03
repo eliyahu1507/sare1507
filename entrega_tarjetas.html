@@ -523,7 +523,7 @@ td.num,th.num{text-align:right}
 // ════════════════════════════════════════════════════════════
 //  CONFIGURACIÓN
 // ════════════════════════════════════════════════════════════
-const APP_VERSION = '03-dic-26 A';
+const APP_VERSION = '03-dic-26 B';
 const URL_ENTREGA = 'https://script.google.com/macros/s/AKfycbypYoiPjln68V1ou_QWtB3k7sQ_uwLlLap57yrl_3dufFmSlxzZKmoNohjZ5oDaYLc5Gw/exec';
 const CLAVE_APP = 'sare1507-0803a849ee47';
 // Supervisores base (siempre). Los demás permisos (supervisor, búsqueda) vienen de la pestaña Usuarios de la hoja al entrar con la clave.
@@ -2296,38 +2296,53 @@ async function pedirImpresionPend() {
   $('er-ok').onclick = () => { lsSet('ent_er', { ent: $('er-ent').value, rec: $('er-rec').value }); imprimirPendientes(L, $('er-mun').value, $('er-ent').value.trim(), $('er-rec').value.trim(), $('er-inc').checked); };
 }
 function imprimirPendientes(L, mun, quienEnt, quienRec, conInc) {
+  // 03-dic B: márgenes de impresión reales en CADA hoja y paginado propio: cada CCT en hojas de 22 renglones con "Hoja 2 de 3" arriba y al pie
   const sel = L.filter(r => (!mun || r.mun === mun) && (conInc || !ES_INC(r.e)));
   if (!sel.length) { toast('No hay tarjetas pendientes con esos filtros', true); return; }
   const g = {}; sel.forEach(r => { (g[r.cct] = g[r.cct] || []).push(r); });
   const ks = Object.keys(g).sort((a, b) => ordenCct(a, b, g[a][0].mun, g[b][0].mun));
   const fh = new Date(), cuando = fechaLarga(hoyISO()) + ' · ' + fh.toTimeString().slice(0, 5) + ' h';
+  const trozos = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o.length ? o : [[]]; };
+  const obsCorta = r => { if (!ES_INC(r.e)) return ''; const d = String(r.d || '').replace(/REIMPRESIÓN DE CONTRATO:\s*/i, ''); return (r.e + (d ? ': ' + d : '')).slice(0, 70) + ((r.e + d).length > 68 ? '…' : ''); };
   const firmas = `<div class="f"><div><b>ENTREGA</b><br>${esc(quienEnt)}<br><br><br>Nombre, cargo y firma</div><div><b>RECIBE</b><br>${esc(quienRec)}<br><br><br>Nombre, cargo y firma</div></div>`;
+  const pie = t => `<div class="pie">${t} · Impreso ${esc(cuando)}</div>`;
   const munsSel = [...new Set(ks.map(k => g[k][0].mun))];
-  let h = '';
-  munsSel.forEach((m, mi) => {
+  let h = '', primera = true;
+  const hoja = cont => { h += `<section class="hoja${primera ? '' : ' pb'}">${cont}</section>`; primera = false; };
+  munsSel.forEach(m => {
     const kk = ks.filter(k => g[k][0].mun === m), tot = kk.reduce((a, k) => a + g[k].length, 0), inc = kk.reduce((a, k) => a + g[k].filter(r => ES_INC(r.e)).length, 0);
-    h += `<section${mi ? ' class="pb"' : ''}><h1>SARE 1507 · ENTREGA-RECEPCIÓN DE TARJETAS PENDIENTES</h1>
-      <p class="s">Becas para el Bienestar · BUEEMS / JEF noviembre 2026 · rezago</p>
+    const R = trozos(kk, 16);
+    R.forEach((part, pi) => hoja(`<h1>SARE 1507 · ENTREGA-RECEPCIÓN DE TARJETAS PENDIENTES</h1><p class="s">Becas para el Bienestar · BUEEMS / JEF noviembre 2026 · rezago</p>
       <table class="dat"><tr><td><b>Municipio:</b> ${esc(nomMunCorto(m))}</td><td><b>Fecha:</b> ${esc(cuando)}</td></tr><tr><td><b>Entrega:</b> ${esc(quienEnt)}</td><td><b>Recibe:</b> ${esc(quienRec)}</td></tr></table>
-      <h2>Resumen por CCT · ${fmt(tot)} tarjetas en ${kk.length} paquetes${inc ? ' (' + inc + ' con incidencia)' : ''}</h2>
-      <table><tr><th>Paquete</th><th>CCT</th><th>Escuela</th><th class="n">Tarjetas</th><th class="n">Recibidas (conteo)</th></tr>
-      ${kk.map(k => `<tr><td class="c"><b>${esc(paqDe(k) || '—')}</b></td><td>${esc(k)}</td><td>${esc(g[k][0].esc)}</td><td class="n"><b>${g[k].length}</b></td><td></td></tr>`).join('')}
-      <tr><td colspan="3"><b>TOTAL ${esc(nomMunCorto(m))}</b></td><td class="n"><b>${fmt(tot)}</b></td><td></td></tr></table>
-      ${firmas}</section>`;
+      <h2>Resumen por CCT · ${fmt(tot)} tarjetas en ${kk.length} paquetes${inc ? ' (' + inc + ' con incidencia)' : ''}${R.length > 1 ? ' · hoja ' + (pi + 1) + ' de ' + R.length : ''}</h2>
+      <table><colgroup><col style="width:11%"><col style="width:17%"><col><col style="width:11%"><col style="width:15%"></colgroup>
+      <tr><th class="c">Paquete</th><th>CCT</th><th>Escuela</th><th class="n">Tarjetas</th><th class="c">Conteo</th></tr>
+      ${part.map(k => `<tr><td class="c"><b>${esc(paqDe(k) || '—')}</b></td><td>${esc(k)}</td><td class="o">${esc(g[k][0].esc)}</td><td class="n"><b>${g[k].length}</b></td><td></td></tr>`).join('')}
+      ${pi === R.length - 1 ? `<tr><td colspan="3"><b>TOTAL ${esc(nomMunCorto(m))}</b></td><td class="n"><b>${fmt(tot)}</b></td><td></td></tr>` : ''}</table>
+      ${pi === R.length - 1 ? firmas : ''}${pie('Resumen ' + esc(nomMunCorto(m)) + ' · hoja ' + (pi + 1) + ' de ' + R.length)}`));
     kk.forEach(k => {
-      const x = g[k].slice().sort((a, b) => norm(a.n).localeCompare(norm(b.n)));
-      h += `<section class="pb"><h2>📦 Paquete ${esc(paqDe(k) || '—')} · ${esc(k)} · ${esc(x[0].esc)}</h2><p class="s">${esc(nomMunCorto(m))} · ${x.length} tarjetas</p>
-        <table><tr><th>#</th><th>Becario</th><th>Tarjeta</th><th>Observación</th><th class="c">✓</th></tr>
-        ${x.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${esc(r.n)}</td><td>…${esc(String(r.t).slice(-8))}</td><td>${ES_INC(r.e) ? esc(r.e) + (r.d ? ': ' + esc(r.d) : '') : ''}</td><td></td></tr>`).join('')}</table>
-        <p class="s">Recibidas de este paquete: ______ de ${x.length}</p></section>`;
+      const x = g[k].slice().sort((a, b) => norm(a.n).localeCompare(norm(b.n))), P = trozos(x, 22), paq = paqDe(k) || '—';
+      P.forEach((part, pi) => hoja(`<div class="enc"><div><b style="white-space:nowrap">📦 PAQUETE ${esc(paq)}</b> · ${esc(k)} · ${esc(x[0].esc)}</div><span>Hoja ${pi + 1} de ${P.length}</span></div>
+        <p class="s">${esc(nomMunCorto(m))} · ${x.length} tarjetas en este paquete${pi ? ' · continuación' : ''}</p>
+        <table><colgroup><col style="width:6%"><col style="width:42%"><col style="width:14%"><col><col style="width:6%"></colgroup>
+        <tr><th class="c">#</th><th>Becario</th><th>Tarjeta</th><th>Observación</th><th class="c">✓</th></tr>
+        ${part.map((r, i) => `<tr><td class="c">${pi * 22 + i + 1}</td><td>${esc(r.n)}</td><td>…${esc(String(r.t).slice(-8))}</td><td class="o">${esc(obsCorta(r))}</td><td></td></tr>`).join('')}</table>
+        ${pi === P.length - 1 ? `<p class="s" style="margin-top:8px">Recibidas de este paquete: ______ de ${x.length} · Firma de quien recibe: ______________________</p>` : '<p class="s" style="margin-top:6px">Continúa en la hoja siguiente →</p>'}
+        ${pie('Paquete ' + esc(paq) + ' · ' + esc(k) + ' · hoja ' + (pi + 1) + ' de ' + P.length)}`));
     });
   });
   const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para imprimir', true); return; }
   w.document.write(`<html><head><meta charset="utf-8"><title>Entrega-recepción ${esc(mun ? nomMunCorto(mun) : 'todos')}</title><style>
-    body{font:11px Arial,sans-serif;margin:14mm 12mm;color:#111}h1{font-size:15px;color:#691C32;margin:0}h2{font-size:13px;color:#691C32;margin:12px 0 4px}.s{color:#555;margin:2px 0 6px}
-    table{border-collapse:collapse;width:100%;margin:4px 0}th,td{border:1px solid #999;padding:3px 5px;vertical-align:top}th{background:#691C32;color:#fff;text-align:left}.n{text-align:right}.c{text-align:center}
-    table.dat td{border:0;padding:2px 0}.f{display:flex;gap:30px;margin-top:34px}.f div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px;font-size:10px}
-    .pb{page-break-before:always}tr{page-break-inside:avoid}@page{size:letter;margin:0}</style></head><body>${h}<script>window.print()<\/script></body></html>`);
+    @page{size:letter portrait;margin:12mm 12mm 14mm 12mm}
+    *{box-sizing:border-box}body{font:10.5px Arial,sans-serif;margin:0;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .hoja{position:relative;min-height:244mm;padding-bottom:10mm}.pb{page-break-before:always;break-before:page}
+    h1{font-size:14px;color:#691C32;margin:0}h2{font-size:12px;color:#691C32;margin:10px 0 4px}.s{color:#555;margin:2px 0 6px}
+    .enc{font-size:12.5px;color:#691C32;border-bottom:2px solid #691C32;padding-bottom:3px;display:flex;justify-content:space-between;gap:8px}.enc span{white-space:nowrap;font-weight:700}
+    table{border-collapse:collapse;width:100%;table-layout:fixed;margin:4px 0}th,td{border:1px solid #888;padding:3px 4px;vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere}
+    th{background:#691C32;color:#fff;text-align:left}.n{text-align:right}.c{text-align:center}td.o{font-size:9px}
+    table.dat{table-layout:auto}table.dat td{border:0;padding:2px 0}.f{display:flex;gap:30px;margin-top:24px}.f div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px;font-size:10px}
+    tr{page-break-inside:avoid;break-inside:avoid}.pie{position:absolute;bottom:0;left:0;right:0;border-top:1px solid #bbb;padding-top:3px;font-size:9px;color:#444;text-align:center}
+    @media screen{body{margin:10px}.hoja{border:1px dashed #ccc;margin-bottom:12px;padding:8px 8px 14mm}}</style></head><body>${h}<script>window.print()<\/script></body></html>`);
   w.document.close();
   $('modal').hidden = true;
 }
