@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
 <style>
 :root {
@@ -336,6 +337,13 @@ footer strong { color: var(--dorado-l); }
     <input type="password" id="linea-clave-input" autocomplete="off" placeholder="la da el supervisor" onkeypress="if(event.key==='Enter') guardarClaveHist()">
     <button onclick="guardarClaveHist()">Guardar</button>
   </div>
+  <div id="sare-carga" style="display:none;margin-top:10px">
+    <label class="btn btn-secondary" style="display:inline-block;padding:9px 16px;font-size:.82rem">📥 Cargar Excel de entregas SARE
+      <input type="file" id="sare-file" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="cargarExcelSare(this)">
+    </label>
+    <span style="font-size:.75rem;color:#777;margin-left:6px">Copia descargada del control de Jazmín (pestañas EMS ECA y JEF ECA)</span>
+    <div id="sare-res" style="font-size:.82rem;margin-top:8px"></div>
+  </div>
 </div>
 
 <!-- ── PANEL DE ESTADÍSTICAS ── -->
@@ -478,11 +486,75 @@ async function cargarEnLinea(){
     const mun = (j.municipios || []).map(m => `${esc(m.municipio.replace(' DE BERRIOZABAL','').replace(' DE MORELOS',''))}: ${n(m.pend)} por entregar`).join(' · ');
     return { html: `<div style="font-weight:800;font-size:.85rem;margin-bottom:4px">${esc(j.operativo || f.nombre)}</div>
       <div class="linea-nums"><span><b>${n(j.total)}</b>recibidas</span><span><b>${n(j.entOp)}</b>entregadas en operativo</span>
-      <span><b>${n(j.entFuera)}</b>en rezago</span><span class="pend"><b>${n(j.pend)}</b>por entregar</span>${j.inc ? `<span><b>${n(j.inc)}</b>con incidencia</span>` : ''}</div>
-      <div class="linea-mun">${mun}${j.generado ? ' · corte ' + esc(j.generado.slice(0,16)) : ''}</div>` };
+      <span><b>${n(j.entFuera)}</b>en rezago</span><span><b>${n(j.entSare)}</b>en SARE (control diario)</span><span class="pend"><b>${n(j.pend)}</b>por entregar</span>${j.inc ? `<span><b>${n(j.inc)}</b>con incidencia</span>` : ''}</div>
+      <div class="linea-mun">${mun}${j.generado ? ' · corte ' + esc(j.generado.slice(0,16)) : ''}</div>
+      <div class="linea-mun">📥 Excel de la SARE: ${j.cargaSare ? esc(j.cargaSare) : 'aún no se ha cargado'}${j.hoySare ? ` · ${n(j.hoySare)} del día (fecha por capturar)` : ''}</div>` };
   }));
   if (partes.some(x => x.clave)) { try { localStorage.removeItem(CLAVE_HIST_KEY); } catch(e) {} pedirClaveHist('⚠️ La clave de consulta no es correcta. Escríbela de nuevo.'); return; }
   body.innerHTML = partes.map(x => x.html).join('<hr style="border:none;border-top:1px solid var(--gris);margin:10px 0">');
+  const s = sesionHist(), cupo = String(s.CUPO || s.cupo || '');
+  document.getElementById('sare-carga').style.display = SUPERVISORES_SARE.indexOf(cupo) >= 0 ? 'block' : 'none';
+}
+
+// === 04-dic B: EXCEL DE CONTROL DIARIO DE LA SARE ===
+// Se lee en el navegador (no se sube el archivo): solo folio, fecha, cupo y proceso de las pestañas indicadas.
+// La hoja del operativo reemplaza su pestaña "Entregas SARE" con lo que se manda (el Excel es acumulado).
+const SUPERVISORES_SARE = ['159415', '1500585', '1501991'];   // el servidor vuelve a validar
+const PESTANAS_SARE = ['EMS ECA', 'JEF ECA'];
+function fechaExcel(v){
+  if (v == null || v === '') return '';
+  if (typeof v === 'number' && v > 20000 && v < 80000) {   // número de serie de Excel
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+  }
+  if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+  const m = String(v).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : '';
+}
+function leerPestanaSare(ws, nombre, avisos){
+  const a = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+  const nh = t => String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  let hi = -1, c = {};
+  for (let i = 0; i < Math.min(a.length, 15) && hi < 0; i++) {
+    const h = a[i].map(nh), f = h.indexOf('FOLIO MEDIO');
+    if (f >= 0) { hi = i; c = { folio: f, fecha: h.indexOf('FECHA'), cupo: h.findIndex(x => x.indexOf('CUPO') === 0), proceso: h.indexOf('PROCESO') }; }
+  }
+  if (hi < 0) { avisos.push(`La pestaña ${nombre} no tiene la columna FOLIO MEDIO.`); return []; }
+  const filas = []; let numericos = [];
+  for (let i = hi + 1; i < a.length; i++) {
+    const r = a[i], v = r[c.folio]; if (v === '' || v == null) continue;
+    if (typeof v === 'number') { numericos.push(i + 1); continue; }   // Excel guarda 15 dígitos: el folio quedó dañado
+    const g = k => c[k] >= 0 ? r[c[k]] : '';
+    filas.push([String(v).replace(/\D/g, ''), fechaExcel(g('fecha')), String(g('cupo') || ''), String(g('proceso') || '').replace(/^#.*$/, ''), nombre, i + 1]);
+  }
+  if (numericos.length) avisos.push(`${nombre}: ${numericos.length} folio(s) capturados como NÚMERO (Excel les cambia el último dígito), no se cargaron. Filas: ${numericos.slice(0, 15).join(', ')}${numericos.length > 15 ? '…' : ''}. Pide que se capturen como texto.`);
+  return filas;
+}
+async function cargarExcelSare(inp){
+  const f = inp.files && inp.files[0], res = document.getElementById('sare-res'); inp.value = '';
+  if (!f) return;
+  if (typeof XLSX === 'undefined') { res.innerHTML = '<span class="linea-err">No cargó el lector de Excel (revisa la conexión y recarga la página).</span>'; return; }
+  res.innerHTML = '<span class="linea-cargando">Leyendo ' + esc(f.name) + '…</span>';
+  let filas = [], avisos = [], usadas = [];
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const norm = t => String(t).toUpperCase().replace(/\s+/g, ' ').trim();
+    PESTANAS_SARE.forEach(p => {
+      const nom = wb.SheetNames.find(n => norm(n) === p);
+      if (!nom) { avisos.push(`No se encontró la pestaña ${p}.`); return; }
+      usadas.push(p); filas = filas.concat(leerPestanaSare(wb.Sheets[nom], p, avisos));
+    });
+  } catch (e) { res.innerHTML = '<span class="linea-err">No se pudo leer el archivo: ' + esc(e.message || e) + '</span>'; return; }
+  if (!filas.length) { res.innerHTML = '<span class="linea-err">No se encontraron folios. ' + esc(avisos.join(' ')) + '</span>'; return; }
+  res.innerHTML = `<span class="linea-cargando">Enviando ${filas.length.toLocaleString('es-MX')} folios a la hoja…</span>`;
+  const j = await llamarFuente(FUENTES_EN_LINEA[0], { accion: 'entregas_sare', archivo: f.name, filas }, 90000);
+  if (!j.ok) { res.innerHTML = '<span class="linea-err">⚠️ No se cargó: ' + esc(j.mensaje || j.error) + '</span>'; return; }
+  const n = x => Number(x || 0).toLocaleString('es-MX');
+  res.innerHTML = `<div style="background:#E8F5E9;border-radius:8px;padding:8px 10px">✅ <b>Cargado</b> (${esc(usadas.join(' + '))}): ${n(j.filas)} folios leídos ·
+    <b>${n(j.enNominal)}</b> son del operativo nov 26 → <b>${n(j.nuevas)}</b> entregadas en SARE, ${n(j.yaOperativo)} ya estaban entregadas en el operativo${j.hoy ? ` (de las nuevas, ${n(j.hoy)} son del día, aún sin fecha)` : ''} ·
+    ${n(j.otros)} de otros procesos${j.repetidos ? ` · ${n(j.repetidos)} repetidos` : ''}${j.invalidos ? ` · ${n(j.invalidos)} folios incompletos` : ''}</div>`
+    + (avisos.length ? `<div class="aviso-amarillo" style="margin-top:6px">${avisos.map(esc).join('<br>')}</div>` : '');
+  cargarEnLinea();
 }
 
 // === DATOS ===
@@ -861,7 +933,7 @@ function tarjetaLinea(r){
   return `<div class="registro-encontrado sit-${s.cls}">
     <div class="sit-banner">${s.t}</div>
     ${r.situacion !== 'POR ENTREGAR' ? `<div class="sit-texto">${esc(r.texto || '')}</div>` : ''}
-    ${aviso}${ubic}
+    ${aviso}${r.avisoSare ? `<p class="aviso-amarillo">⚠️ ${esc(r.avisoSare)}</p>` : ''}${ubic}
     <div class="badge-nivel" style="background:${colorNivel(r.programa || '')}">${esc(r.programa || '')}</div>
     <p><strong>NOMBRE:</strong> ${esc(r.nombre)}</p>
     ${r.curp ? `<p><strong>CURP:</strong> ${esc(r.curp)}</p>` : ''}
