@@ -204,6 +204,33 @@ body { font-family: 'Open Sans', sans-serif; background: var(--gris-bg); color: 
 }
 .btn-close-modal:hover { background: var(--guinda-o); }
 
+/* ── 04-dic: CONSULTA EN LÍNEA (hoja del operativo) ── */
+.linea-panel { background:#fff; border-top:3px solid var(--verde); box-shadow:0 4px 16px var(--sombra); padding:14px 24px; }
+.linea-tit { font-family:'Montserrat',sans-serif; font-size:.72rem; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--verde); margin-bottom:8px; }
+.linea-nums { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:.82rem; color:#555; align-items:baseline; }
+.linea-nums b { font-family:'Montserrat',sans-serif; font-size:1.15rem; color:var(--guinda); font-weight:900; margin-right:3px; }
+.linea-nums .pend b { color:var(--alerta); }
+.linea-mun { font-size:.75rem; color:#777; margin-top:6px; }
+.linea-err { font-size:.8rem; color:#b45309; }
+.linea-clave { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+.linea-clave input { padding:9px 12px; border:2px solid var(--gris); border-radius:8px; font-size:.95rem; width:190px; }
+.linea-clave button { padding:9px 16px; border:none; border-radius:8px; background:var(--verde); color:#fff; font-weight:800; cursor:pointer; font-family:'Montserrat',sans-serif; }
+.registro-encontrado { background:var(--gris-bg); border:1px solid #e0d8da; border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+.registro-encontrado p { font-size:.86rem; margin-bottom:4px; line-height:1.35; }
+.registro-encontrado strong { color:var(--guinda); }
+.badge-nivel { display:inline-block; padding:3px 10px; border-radius:6px; font-weight:800; font-size:.72rem; margin-bottom:8px; color:#fff; }
+.sit-banner { font-family:'Montserrat',sans-serif; font-weight:900; font-size:1.05rem; margin-bottom:4px; }
+.sit-texto { font-size:.85rem; margin-bottom:8px; }
+.sit-ubic { background:#fff; border:2px dashed var(--alerta); border-radius:8px; padding:8px 10px; font-size:.9rem; margin-bottom:8px; line-height:1.5; }
+.sit-ubic b { color:var(--texto); }
+.sit-ENTREGADA { border-left:6px solid var(--verde); } .sit-ENTREGADA .sit-banner { color:var(--verde); }
+.sit-POR_ENTREGAR { border-left:6px solid var(--alerta); } .sit-POR_ENTREGAR .sit-banner { color:var(--alerta); }
+.sit-INCIDENCIA { border-left:6px solid var(--rojo); } .sit-INCIDENCIA .sit-banner { color:var(--rojo); } .sit-INCIDENCIA .sit-ubic { border-color:var(--rojo); }
+.sit-NO_LLEGO { border-left:6px solid #777; } .sit-NO_LLEGO .sit-banner { color:#555; }
+.aviso-amarillo { background:#fff3e0; color:#b45309; border-radius:8px; padding:8px 10px; font-size:.8rem; margin-bottom:8px; }
+.linea-cargando { font-size:.85rem; opacity:.8; display:flex; gap:8px; align-items:center; }
+.linea-cargando::before { content:''; width:14px; height:14px; border:3px solid #ddd; border-top-color:var(--verde); border-radius:50%; animation:spin .8s linear infinite; }
+
 /* ── FOOTER ── */
 footer {
   position: fixed; bottom: 0; left: 0; right: 0;
@@ -293,11 +320,23 @@ footer strong { color: var(--dorado-l); }
     <div class="chip">🎓 BUEEMS</div>
     <div class="chip">💼 JEF</div>
     <div class="chip">📋 Complementos</div>
+    <div class="chip">🟢 BUEEMS-JEF Nov 26 (en línea)</div>
   </div>
 </div>
 
 <!-- ── LOADER ── -->
 <div id="loader-db">Descargando e indexando padrones, por favor espera…</div>
+
+<!-- ── 04-dic: OPERATIVOS EN LÍNEA (consulta directa a la hoja; el nominal no se publica) ── -->
+<div class="linea-panel" id="linea-panel">
+  <div class="linea-tit">🟢 En línea · tarjetas de operativos recientes</div>
+  <div id="linea-body"><span class="linea-cargando">Conectando con la hoja del operativo…</span></div>
+  <div class="linea-clave" id="linea-clave" style="display:none">
+    <span style="font-size:.82rem">Clave de consulta:</span>
+    <input type="password" id="linea-clave-input" autocomplete="off" placeholder="la da el supervisor" onkeypress="if(event.key==='Enter') guardarClaveHist()">
+    <button onclick="guardarClaveHist()">Guardar</button>
+  </div>
+</div>
 
 <!-- ── PANEL DE ESTADÍSTICAS ── -->
 <div class="stats-panel" id="stats-panel" style="display:none">
@@ -391,6 +430,60 @@ function actualizarReloj() {
 }
 setInterval(actualizarReloj, 1000);
 actualizarReloj();
+
+// === 04-dic: OPERATIVOS EN LÍNEA ===
+// Al cerrar un operativo (y su primer rezago) su hoja de Google se agrega aquí: el Historial le pregunta a la hoja dónde está
+// la tarjeta y cómo quedó (entregada, por entregar, incidencia). El nominal NO se sube a GitHub.
+// Para el siguiente operativo (p. ej. Rita Cetina) solo se agrega otra línea con el nombre y la URL de su hoja.
+const FUENTES_EN_LINEA = [
+  { nombre: 'BUEEMS-JEF NOV 2026', url: 'https://script.google.com/macros/s/AKfycbypYoiPjln68V1ou_QWtB3k7sQ_uwLlLap57yrl_3dufFmSlxzZKmoNohjZ5oDaYLc5Gw/exec' }
+];
+const CLAVE_APP_HIST = 'sare1507-0803a849ee47';
+const CLAVE_HIST_KEY = 'sare1507_clave_historial';
+function claveHist(){ try { return localStorage.getItem(CLAVE_HIST_KEY) || ''; } catch(e){ return ''; } }
+function sesionHist(){
+  try { return JSON.parse(localStorage.getItem('sare1507_sesion') || sessionStorage.getItem('sare1507_sesion') || '{}') || {}; } catch(e){ return {}; }
+}
+async function llamarFuente(f, datos, ms){
+  const s = sesionHist(), ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 25000);
+  const cuerpo = Object.assign({ clave: CLAVE_APP_HIST, claveHist: claveHist(), cupo: s.CUPO || s.cupo || '', usuario: s.NOMBRE || s.nombre || '' }, datos);
+  try {
+    const r = await fetch(f.url, { method: 'POST', body: JSON.stringify(cuerpo), signal: ctrl.signal, redirect: 'follow' });
+    return await r.json();
+  } catch(e) { return { ok: false, error: e && e.name === 'AbortError' ? 'TIEMPO' : 'RED' }; }
+  finally { clearTimeout(t); }
+}
+function pedirClaveHist(msg){
+  document.getElementById('linea-clave').style.display = 'flex';
+  if (msg) document.getElementById('linea-body').innerHTML = `<span class="linea-err">${esc(msg)}</span>`;
+  setTimeout(() => { const i = document.getElementById('linea-clave-input'); if (i) i.focus(); }, 50);
+}
+function guardarClaveHist(){
+  const v = (document.getElementById('linea-clave-input').value || '').trim();
+  if (v.length < 4) return;
+  try { localStorage.setItem(CLAVE_HIST_KEY, v); } catch(e) {}
+  document.getElementById('linea-clave-input').value = '';
+  document.getElementById('linea-clave').style.display = 'none';
+  cargarEnLinea();
+}
+async function cargarEnLinea(){
+  const body = document.getElementById('linea-body');
+  if (!claveHist()) { body.innerHTML = '<span style="font-size:.82rem">Escribe una sola vez en este equipo la clave de consulta para ver las tarjetas del operativo reciente.</span>'; pedirClaveHist(); return; }
+  body.innerHTML = '<span class="linea-cargando">Conectando con la hoja del operativo…</span>';
+  const partes = await Promise.all(FUENTES_EN_LINEA.map(async f => {
+    const j = await llamarFuente(f, { accion: 'historial_resumen' }, 40000);
+    if (!j.ok && j.error === 'CLAVE_HISTORIAL') return { clave: true };
+    if (!j.ok) return { html: `<div class="linea-err">⚠️ ${esc(f.nombre)}: no se pudo consultar ${j.error === 'TIEMPO' || j.error === 'RED' ? '(sin señal o la hoja tardó)' : '(' + esc(j.error) + ')'}. Las búsquedas lo intentarán de nuevo.</div>` };
+    const n = x => Number(x || 0).toLocaleString('es-MX');
+    const mun = (j.municipios || []).map(m => `${esc(m.municipio.replace(' DE BERRIOZABAL','').replace(' DE MORELOS',''))}: ${n(m.pend)} por entregar`).join(' · ');
+    return { html: `<div style="font-weight:800;font-size:.85rem;margin-bottom:4px">${esc(j.operativo || f.nombre)}</div>
+      <div class="linea-nums"><span><b>${n(j.total)}</b>recibidas</span><span><b>${n(j.entOp)}</b>entregadas en operativo</span>
+      <span><b>${n(j.entFuera)}</b>en rezago</span><span class="pend"><b>${n(j.pend)}</b>por entregar</span>${j.inc ? `<span><b>${n(j.inc)}</b>con incidencia</span>` : ''}</div>
+      <div class="linea-mun">${mun}${j.generado ? ' · corte ' + esc(j.generado.slice(0,16)) : ''}</div>` };
+  }));
+  if (partes.some(x => x.clave)) { try { localStorage.removeItem(CLAVE_HIST_KEY); } catch(e) {} pedirClaveHist('⚠️ La clave de consulta no es correcta. Escríbela de nuevo.'); return; }
+  body.innerHTML = partes.map(x => x.html).join('<hr style="border:none;border-top:1px solid var(--gris);margin:10px 0">');
+}
 
 // === DATOS ===
 // nominalDatos: registros CON CURP (operativos anteriores)
@@ -589,7 +682,7 @@ async function cargarPadrones() {
   document.getElementById('stat-agosto').textContent = complementoDatos.filter(d => d.ciclo === 'Agosto 2026').length.toLocaleString();
   document.getElementById('stat-bueems-feb').textContent = nominalDatos.filter(d => d.nivel === 'BUEEMS FEB 26').length.toLocaleString();
 }
-window.onload = cargarPadrones;
+window.onload = () => { cargarPadrones(); cargarEnLinea(); };
 
 // === BÚSQUEDA ===
 function limpiarBusqueda() {
@@ -609,11 +702,11 @@ function buscarManual() {
   if (!qt.length || qt.join('').length < 3) return;
   const act = buscarNombreEn(complementoDatos, qt);
   const ant = buscarNombreEn(nominalDatos, qt);
-  mostrarResultados({
+  iniciarBusqueda({
     titulo: normNombre(raw),
     actuales:   { ...act, res: ordenarPorCercania(act.res, qt) },
     anteriores: { ...ant, res: ordenarPorCercania(ant.res, qt), porCurp: false }
-  });
+  }, qt.length >= 2 ? { q: raw } : null);
 }
 
 // Búsqueda desde escáner (o CURP escrita): CURP en operativos anteriores
@@ -633,10 +726,26 @@ function buscarPorCurp(curp, datosNombre) {
       if (porNombre.nivel === 'exacta') ant = { nivel: 'curpDistinta', res: ordenarPorCercania(porNombre.res, qt), porCurp: false };
     }
   }
-  mostrarResultados({
-    titulo: c,
-    nombreLeido: datosNombre ? [datosNombre.nombre, datosNombre.apPat, datosNombre.apMat].join(' ').trim() : '',
-    actuales: act, anteriores: ant
+  const nombreLeido = datosNombre ? [datosNombre.nombre, datosNombre.apPat, datosNombre.apMat].join(' ').trim() : '';
+  iniciarBusqueda({ titulo: c, nombreLeido, actuales: act, anteriores: ant }, { curp: c, nombre: nombreLeido });
+}
+
+// 04-dic: muestra de inmediato lo local y agrega lo de la hoja del operativo cuando responde
+let BUSQ_ID = 0, BUSQ_ACTUAL = null;
+function iniciarBusqueda(ctx, datosLinea){
+  const id = ++BUSQ_ID;
+  ctx.linea = FUENTES_EN_LINEA.map(f => ({ f, estado: !datosLinea ? 'corto' : claveHist() ? 'cargando' : 'sinClave', res: [] }));
+  BUSQ_ACTUAL = ctx;
+  mostrarResultados(ctx);
+  if (!datosLinea || !claveHist()) return;
+  ctx.linea.forEach(L => {
+    llamarFuente(L.f, Object.assign({ accion: 'historial' }, datosLinea)).then(j => {
+      if (id !== BUSQ_ID) return;   // ya cerraron el resultado o hicieron otra búsqueda
+      if (j.ok) { L.estado = j.corto ? 'corto' : 'ok'; L.res = j.lista || []; }
+      else if (j.error === 'CLAVE_HISTORIAL') { L.estado = 'sinClave'; try { localStorage.removeItem(CLAVE_HIST_KEY); } catch(e) {} pedirClaveHist('⚠️ La clave de consulta no es correcta. Escríbela de nuevo.'); }
+      else { L.estado = 'error'; L.error = j.error; }
+      mostrarResultados(ctx);
+    });
   });
 }
 
@@ -734,22 +843,78 @@ function bloque(titulo, grupo, vacio) {
   return h;
 }
 
-function mostrarResultados({ titulo, nombreLeido, actuales, anteriores }) {
+const SIT = {
+  'ENTREGADA':    { cls: 'ENTREGADA',    t: '✅ TARJETA YA ENTREGADA' },
+  'POR ENTREGAR': { cls: 'POR_ENTREGAR', t: '📦 TARJETA POR ENTREGAR' },
+  'INCIDENCIA':   { cls: 'INCIDENCIA',   t: '⚠️ TARJETA CON INCIDENCIA' },
+  'NO LLEGO':     { cls: 'NO_LLEGO',     t: '❌ LA TARJETA NO LLEGÓ' }
+};
+function tarjetaLinea(r){
+  const s = SIT[r.situacion] || { cls: 'POR_ENTREGAR', t: r.situacion };
+  const aviso = r.motivo && r.motivo !== 'CURP' && r.motivo !== 'NOMBRE'
+    ? `<p class="aviso-amarillo">⚠️ ${esc(r.motivo)}: confirma nombre, CCT y documentos con la persona.</p>` : '';
+  const ubic = (r.situacion === 'POR ENTREGAR' || r.situacion === 'INCIDENCIA') ? `<div class="sit-ubic">
+      📍 <b>${esc(r.ubicacion || '')}</b><br>
+      Caja <b>${esc(r.caja || '—')}</b> · Consecutivo <b>${esc(r.consecutivo || '—')}</b>${r.paquete ? ` · Paquete <b>${esc(r.paquete)}</b>` : ''}${r.term ? ` · Tarjeta terminación <b>${esc(r.term)}</b>` : ''}
+      ${r.situacion === 'INCIDENCIA' && r.detalle ? `<br><span style="font-size:.8rem">${esc(r.detalle)}</span>` : ''}</div>` : '';
+  const ent = r.situacion === 'ENTREGADA' ? `<p><strong>ENTREGÓ:</strong> ${esc(r.por || '—')}</p>` : '';
+  return `<div class="registro-encontrado sit-${s.cls}">
+    <div class="sit-banner">${s.t}</div>
+    ${r.situacion !== 'POR ENTREGAR' ? `<div class="sit-texto">${esc(r.texto || '')}</div>` : ''}
+    ${aviso}${ubic}
+    <div class="badge-nivel" style="background:${colorNivel(r.programa || '')}">${esc(r.programa || '')}</div>
+    <p><strong>NOMBRE:</strong> ${esc(r.nombre)}</p>
+    ${r.curp ? `<p><strong>CURP:</strong> ${esc(r.curp)}</p>` : ''}
+    <p><strong>CCT:</strong> ${esc(r.cct)} — ${esc(r.escuela || '')}</p>
+    <p><strong>MUNICIPIO:</strong> ${esc(r.municipio || '')}${r.citado ? ` · <strong>CITADO:</strong> ${esc(r.citado)}` : ''}</p>
+    ${ent}
+  </div>`;
+}
+function bloqueLinea(L){
+  const n = L.res.length;
+  let h = `<div style="margin:6px 0 6px;font-weight:800;font-size:.9rem">🟢 Operativo ${esc(L.f.nombre)} — en línea${L.estado === 'ok' ? ` <span style="font-weight:600;opacity:.7">(${n})</span>` : ''}</div>`;
+  if (L.estado === 'cargando') return h + '<p class="linea-cargando">Consultando la hoja del operativo…</p>';
+  if (L.estado === 'sinClave') return h + '<p class="aviso-amarillo">Falta la clave de consulta: escríbela en el recuadro verde de arriba y vuelve a buscar.</p>';
+  if (L.estado === 'corto') return h + '<p style="font-size:.85rem;opacity:.75">Para buscar en este operativo escribe al menos un nombre y un apellido, o escanea la CURP.</p>';
+  if (L.estado === 'error') return h + `<p class="aviso-amarillo">No se pudo consultar ${L.error === 'TIEMPO' || L.error === 'RED' ? '(sin señal o la hoja tardó)' : '(' + esc(L.error) + ')'}. Cierra y vuelve a buscar.</p>`;
+  if (!n) return h + '<p style="font-size:.85rem;opacity:.75">No aparece en este operativo.</p>';
+  if (n > 1) h += `<p style="font-size:.78rem;opacity:.8;margin-bottom:6px">${n} registros coinciden: verifica nombre completo, CURP y CCT.</p>`;
+  return h + L.res.map(tarjetaLinea).join('');
+}
+
+function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea }) {
+  linea = linea || [];
+  const lineaCargando = linea.some(L => L.estado === 'cargando');
+  const totalLinea = linea.reduce((a, L) => a + L.res.length, 0);
+  // Si el operativo en línea lo encontró por CURP, las coincidencias débiles por nombre de los CSV solo confunden
+  if (linea.some(L => L.res.some(r => r.motivo === 'CURP'))) {
+    if (actuales.nivel !== 'exacta') actuales = { ...actuales, res: [] };
+    if (anteriores.nivel !== 'curp' && anteriores.nivel !== 'exacta') anteriores = { ...anteriores, res: [] };
+  }
   // Si en una lista hay coincidencia exacta/CURP, no mostrar coincidencias débiles de la otra
   // (suelen ser otra persona con nombre parecido y confunden)
   const fuerte = g => g.nivel === 'exacta' || g.nivel === 'curp';
   const debil  = g => g.nivel === 'parcial' || g.nivel === 'inicio';
   if (fuerte(actuales) && debil(anteriores))  anteriores = { ...anteriores, res: [] };
   if (fuerte(anteriores) && debil(actuales))  actuales   = { ...actuales,   res: [] };
-  const total = actuales.res.length + anteriores.res.length;
+  const total = actuales.res.length + anteriores.res.length + totalLinea;
   const modalBox = document.getElementById('modal-box');
+  if (!total && lineaCargando) {
+    modalBox.className = 'modal-content';
+    document.getElementById('modal-title').textContent = 'BUSCANDO…';
+    document.getElementById('modal-body').innerHTML = `<p>Búsqueda: <strong>${esc(titulo)}</strong></p>
+       ${nombreLeido ? `<p>Nombre leído del código: <strong>${esc(nombreLeido)}</strong></p>` : ''}
+       <p style="margin:8px 0;font-size:.85rem;opacity:.8">No aparece en los nominales guardados; falta la respuesta del operativo en línea.</p>` + linea.map(bloqueLinea).join('');
+    document.getElementById('modal-bg').style.display = 'flex';
+    return;
+  }
   if (!total) {
     modalBox.className = 'modal-content error';
     document.getElementById('modal-title').textContent = 'NO ENCONTRADO';
     document.getElementById('modal-body').innerHTML =
       `<p>Búsqueda: <strong>${esc(titulo)}</strong></p>
        ${nombreLeido ? `<p>Nombre leído del código: <strong>${esc(nombreLeido)}</strong></p>` : ''}
-       <p style="margin-top:8px">No aparece en los nominales actuales ni en los operativos anteriores.</p>
+       <p style="margin-top:8px">No aparece en los nominales actuales, en los operativos anteriores${linea.length ? ' ni en ' + linea.map(L => esc(L.f.nombre)).join(', ') + (linea.some(L => L.estado !== 'ok') ? ' <em>(esa consulta no se completó)</em>' : '') : ''}.</p>
        <p style="font-size:.8rem;opacity:.8;margin-top:8px">Sugerencia: intenta solo con los apellidos y el primer nombre.</p>`;
     document.getElementById('modal-bg').style.display = 'flex';
     return;
@@ -758,6 +923,7 @@ function mostrarResultados({ titulo, nombreLeido, actuales, anteriores }) {
   document.getElementById('modal-title').textContent = '¡REGISTRO LOCALIZADO!';
   let html = `<p>Búsqueda: <strong>${esc(titulo)}</strong></p>`;
   if (nombreLeido) html += `<p>Nombre leído del código: <strong>${esc(nombreLeido)}</strong></p>`;
+  html += linea.map(bloqueLinea).join('');
   html += bloque('📋 Nominal actual — tarjeta por entregar', actuales, 'No aparece en los nominales actuales (May-Jun / Agosto 2026).');
   const tituloAnt = anteriores.porCurp ? '📚 Operativos anteriores — por CURP' : '📚 Operativos anteriores — por nombre';
   html += bloque(tituloAnt, anteriores, 'Sin registros en operativos anteriores.');
@@ -772,6 +938,7 @@ function mostrarError(titulo, mensaje) { mostrarResultados({ titulo, actuales:{r
 
 function cerrarModal() {
   document.getElementById('modal-bg').style.display = 'none';
+  BUSQ_ID++;   // 04-dic: ignora respuestas que lleguen tarde
   // Reanudar escáner si estaba activo
   if (zxingReader && !scannerActivo) scannerActivo = true;
 }
