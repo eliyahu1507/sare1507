@@ -105,7 +105,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 <div class="wrap">
   <header class="top">
     <svg width="44" height="50" viewBox="0 0 44 50" aria-hidden="true"><path d="M22 2 41 13v24L22 48 3 37V13Z" fill="none" stroke="#4f8cff" stroke-width="3"/><path d="M14 20v10M30 20v10M11 23v4M33 23v4M14 25h16" stroke="#ffb020" stroke-width="3" stroke-linecap="round"/></svg>
-    <div><h1>PROYECTO <span class="n">53</span></h1><p>Títulos para tus estados del gym · <span id="ver">versión 30-nov</span></p></div>
+    <div><h1>PROYECTO <span class="n">53</span></h1><p>Títulos para tus estados del gym · <span id="ver">versión 3-dic</span></p></div>
   </header>
 
   <section id="secPick">
@@ -628,11 +628,11 @@ function drawExercise(c,t){
   }
   c.restore();
 }
-const lift=()=>decoOn('altar')?150:cultOn()?120:0;
+const lift=()=>decoOn('altar')?150:decoOn('escenario')?120:0;
 /* caption strip under the mural that holds the verse (only when the verse and the scenery are both on) */
 const plaqueH=()=>cultOn()&&prefs.verse!=='0'?130:0;
 /* WhatsApp covers the bottom of a status with the view count and share buttons: keep the verse and mural above that */
-const SAFE_B=()=>cultOn()?175:0;
+const SAFE_B=()=>cultOn()?95:0;
 function drawFooter(c,t){
   const verse=cultOn()&&prefs.verse!=='0'?curVerse():null;
   const m=verse?verse.join(' '):(prefs.motiv||'').trim();if(!m)return;
