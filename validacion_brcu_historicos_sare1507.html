@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SARE 1507 — Búsqueda Nominal Procesos Anteriores</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
@@ -472,7 +471,7 @@ function guardarClaveHist(){
   try { localStorage.setItem(CLAVE_HIST_KEY, v); } catch(e) {}
   document.getElementById('linea-clave-input').value = '';
   document.getElementById('linea-clave').style.display = 'none';
-  cargarEnLinea();
+  cargarEnLinea(); cargarPadrones();
 }
 async function cargarEnLinea(){
   const body = document.getElementById('linea-body');
@@ -605,82 +604,6 @@ function normCurp(c){
 // Compatibilidad con código existente
 function norm(t){ return normNombre(t); }
 
-// ── Lectura de archivos con detección de codificación ────────────────
-async function leerTexto(url){
-  const r = await fetch(url + '?v=20261013');
-  if (!r.ok) return null;
-  const buf = await r.arrayBuffer();
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
-  catch (e) { return new TextDecoder('windows-1252').decode(buf); }   // archivos guardados en ANSI
-}
-
-function detectarSep(data){
-  const l = (data.split('\n')[0]||'');
-  return l.split(';').length > l.split(',').length ? ';' : ',';
-}
-function lectorFila(row){
-  const keys = Object.keys(row);
-  return (nombres) => {
-    const key = keys.find(k => nombres.some(n => k.replace(/^﻿/,'').trim().toUpperCase() === n.toUpperCase()));
-    return key ? String(row[key]||'').trim() : '';
-  };
-}
-function indexar(reg){
-  reg.nn = normNombre(reg.nombre);
-  reg.tk = new Set(reg.nn.split(' ').filter(w => w.length > 1));
-  return reg;
-}
-
-// === PROCESAMIENTO CSV CON CURP ===
-function procesarDataCSV(data, nivelConfig) {
-  const lineas = Papa.parse(data, { header: true, skipEmptyLines: true, delimiter: detectarSep(data) }).data;
-  lineas.forEach(row => {
-    const getVal = lectorFila(row);
-    const curp = normCurp(getVal(['CURP']));
-    if (!curp || curp.length < 10) return;
-    const nombrePila = getVal(['NOMBRE DEL TUTOR','NOMBRE DEL BECARIO','NOMBRE']);
-    const ap1 = getVal(['PRIMER APELLIDO','APELLIDO PATERNO']);
-    const ap2 = getVal(['SEGUNDO APELLIDO','APELLIDO MATERNO']);
-    const nombreCompleto = getVal(['NOMBRE COMPLETO']);
-    const nombre = repararTexto(nombreCompleto || (nombrePila+' '+ap1+' '+ap2));
-    const reg = indexar({
-      curp, nivel: nivelConfig.nombre, rol: nivelConfig.rol, nombre,
-      proceso: repararTexto(getVal(['PROCESO','FECHA','REMESA'])) || nivelConfig.nombre,
-      cct: getVal(['CCT']).toUpperCase() || 'N/A',
-      mun: repararTexto(getVal(['MUNICIPIO','MUN'])) || 'N/A'
-    });
-    nominalDatos.push(reg);
-    if (!CURP_INDEX.has(curp)) CURP_INDEX.set(curp, []);
-    CURP_INDEX.get(curp).push(reg);
-  });
-}
-
-// === PROCESAMIENTO CSV SIN CURP (complementos) ===
-function procesarDataCSVSinCurp(data, nivelConfig) {
-  const lineas = Papa.parse(data, { header: true, skipEmptyLines: true, delimiter: detectarSep(data) }).data;
-  lineas.forEach(row => {
-    const getVal = lectorFila(row);
-    let nombre = getVal(['NOMBRE COMPLETO']);
-    if (!nombre) {
-      // Por si algún nominal futuro trae el nombre en columnas separadas
-      nombre = [getVal(['NOMBRE DEL TUTOR','NOMBRE DEL BECARIO','NOMBRE','NOMBRE(S)']),
-                getVal(['PRIMER APELLIDO','APELLIDO PATERNO']),
-                getVal(['SEGUNDO APELLIDO','APELLIDO MATERNO'])].join(' ');
-    }
-    nombre = repararTexto(nombre);
-    if (!nombre) return;
-    complementoDatos.push(indexar({
-      nombre, nivel: nivelConfig.nombre, ciclo: nivelConfig.ciclo,
-      proceso: repararTexto(getVal(['PROCESO','FECHA','REMESA','PROGRAMA'])) || nivelConfig.nombre,
-      cct: getVal(['CCT']).toUpperCase() || 'N/A',
-      mun: repararTexto(getVal(['MUNICIPIO','MUN'])) || 'N/A',
-      escuela: repararTexto(getVal(['NOMBRE DE LA ESCUELA','ESCUELA'])),
-      obs: repararTexto(getVal(['OBSERVACIONES','OBS'])),
-      sinCurp: true
-    }));
-  });
-}
-
 // === MOTOR DE BÚSQUEDA POR NOMBRE ===
 // Nivel 1 'exacta'   : todas las palabras buscadas aparecen completas en el nombre
 // Nivel 2 'inicio'   : todas aparecen como inicio de palabra (ej. "GUADA" → GUADALUPE)
@@ -705,54 +628,33 @@ function ordenarPorCercania(res, qt){
 }
 
 
-// === CARGA DE PADRONES ===
+// === 05-dic: NOMINALES DE PROCESOS ANTERIORES EN LÍNEA ===
+// Ya no se descargan archivos: los nominales viven en la hoja "Historial SARE 1507" (Google) y su script
+// responde SOLO los registros que coinciden con la CURP o el nombre buscado (con la misma clave de consulta).
+const FUENTE_HIST = { nombre: 'Historial de procesos anteriores', url: 'https://script.google.com/macros/s/AKfycbyRT_PZ137q6zhOMZeWqGlARlXJxoaMmBtN_16jTh7VjCDZ75QzJibPZ3CvXQGh7_IquA/exec' };
 async function cargarPadrones() {
-  const archivosConCurp = [
-    { url: 'basica.csv',     config: { nombre: 'BÁSICA',        rol: 'TUTOR'    } },
-    { url: 'bueems.csv',     config: { nombre: 'BUEEMS',        rol: 'BECARIO'  } },
-    { url: 'jef.csv',        config: { nombre: 'JEF',           rol: 'BECARIO'  } },
-    { url: 'bueems_feb.csv', config: { nombre: 'BUEEMS FEB 26', rol: 'BECARIO'  } }
-  ];
-  const archivosSinCurp = [
-    { url: 'brcu_prim_secu_mayo_junio_2026.csv', config: { nombre: 'BRCU MAYO-JUN 26',  ciclo: 'Mayo-Junio 2026'  } },
-    { url: 'bueems_mayo_junio_2026.csv',         config: { nombre: 'BUEEMS MAYO-JUN 26',ciclo: 'Mayo-Junio 2026'  } },
-    { url: 'jef_mayo_junio_2026.csv',            config: { nombre: 'JEF MAYO-JUN 26',   ciclo: 'Mayo-Junio 2026'  } },
-    { url: 'brcu_agosto_2026.csv',               config: { nombre: 'BRCU AGOSTO 26',     ciclo: 'Agosto 2026'      } },
-    { url: 'bueems_agosto_2026.csv',             config: { nombre: 'BUEEMS AGOSTO 26',   ciclo: 'Agosto 2026'      } },
-    { url: 'jef_agosto_2026.csv',                config: { nombre: 'JEF AGOSTO 26',      ciclo: 'Agosto 2026'      } }
-  ];
-  const fallidos = [];
-  const cargar = async (url, fn, cfg) => {
-    try {
-      const txt = await leerTexto(url);
-      if (txt) fn(txt, cfg); else fallidos.push(url);
-    } catch(e) { fallidos.push(url); }
-  };
-
-  await Promise.all([
-    ...archivosConCurp.map(a => cargar(a.url, procesarDataCSV, a.config)),
-    ...archivosSinCurp.map(a => cargar(a.url, procesarDataCSVSinCurp, a.config))
-  ]);
-
   const loader = document.getElementById('loader-db');
-  if (fallidos.length) {
-    loader.style.display = 'block';
-    loader.style.background = '#fff3e0'; loader.style.color = '#b45309';
-    loader.textContent = '⚠️ No se pudieron descargar: ' + fallidos.join(', ') + ' — las búsquedas en esos nominales no estarán disponibles. Recarga la página con buena señal.';
-  } else {
-    loader.style.display = 'none';
-  }
-  document.getElementById('stats-panel').style.display = 'grid';
   const btnStart = document.getElementById('btn-start');
   btnStart.disabled = false; btnStart.style.opacity = '1'; btnStart.textContent = 'Iniciar Cámara';
-
-  document.getElementById('stat-total').textContent  = complementoDatos.length.toLocaleString();
-  document.getElementById('stat-basica').textContent = nominalDatos.filter(d => d.nivel === 'BÁSICA').length.toLocaleString();
-  document.getElementById('stat-bueems').textContent = nominalDatos.filter(d => d.nivel === 'BUEEMS').length.toLocaleString();
-  document.getElementById('stat-jef').textContent    = nominalDatos.filter(d => d.nivel === 'JEF').length.toLocaleString();
-  document.getElementById('stat-mayjun').textContent = complementoDatos.filter(d => d.ciclo === 'Mayo-Junio 2026').length.toLocaleString();
-  document.getElementById('stat-agosto').textContent = complementoDatos.filter(d => d.ciclo === 'Agosto 2026').length.toLocaleString();
-  document.getElementById('stat-bueems-feb').textContent = nominalDatos.filter(d => d.nivel === 'BUEEMS FEB 26').length.toLocaleString();
+  if (!claveHist()) { loader.style.display = 'block'; loader.textContent = '🔑 Escribe la clave de consulta (recuadro verde) para consultar los nominales.'; return; }
+  loader.style.display = 'block'; loader.style.background = ''; loader.style.color = ''; loader.textContent = 'Conectando con los nominales…';
+  const j = await llamarFuente(FUENTE_HIST, { accion: 'resumen' }, 40000);
+  if (!j.ok) {
+    loader.style.background = '#fff3e0'; loader.style.color = '#b45309';
+    loader.textContent = j.error === 'CLAVE_HISTORIAL' ? '⚠️ La clave de consulta no es correcta: escríbela de nuevo en el recuadro verde.'
+      : '⚠️ No se pudo conectar con los nominales (' + (j.error === 'TIEMPO' || j.error === 'RED' ? 'sin señal o la hoja tardó' : j.error) + '). Las búsquedas lo volverán a intentar.';
+    return;
+  }
+  loader.style.display = 'none';
+  document.getElementById('stats-panel').style.display = 'grid';
+  const T = j.tabs || [], suma = f => T.filter(f).reduce((a, t) => a + t.n, 0).toLocaleString();
+  document.getElementById('stat-total').textContent  = suma(t => !t.conCurp);
+  document.getElementById('stat-basica').textContent = suma(t => t.nivel === 'BÁSICA');
+  document.getElementById('stat-bueems').textContent = suma(t => t.nivel === 'BUEEMS');
+  document.getElementById('stat-jef').textContent    = suma(t => t.nivel === 'JEF');
+  document.getElementById('stat-mayjun').textContent = suma(t => t.ciclo === 'Mayo-Junio 2026');
+  document.getElementById('stat-agosto').textContent = suma(t => t.ciclo === 'Agosto 2026');
+  document.getElementById('stat-bueems-feb').textContent = suma(t => t.nivel === 'BUEEMS FEB 26');
 }
 window.onload = () => { cargarPadrones(); cargarEnLinea(); };
 
@@ -765,47 +667,31 @@ function limpiarBusqueda() {
 function buscarManual() {
   const raw = document.getElementById('manual-search-input').value;
   const posibleCurp = normCurp(raw);
-  if (/^[A-Z]{4}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d$/.test(posibleCurp)) {
-    // Escribieron una CURP: misma lógica que el escáner
-    buscarPorCurp(posibleCurp, null);
-    return;
-  }
+  if (/^[A-Z]{4}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d$/.test(posibleCurp)) { buscarPorCurp(posibleCurp, null); return; }   // escribieron una CURP
   const qt = tokensDe(raw);
   if (!qt.length || qt.join('').length < 3) return;
-  const act = buscarNombreEn(complementoDatos, qt);
-  const ant = buscarNombreEn(nominalDatos, qt);
-  iniciarBusqueda({
-    titulo: normNombre(raw),
-    actuales:   { ...act, res: ordenarPorCercania(act.res, qt) },
-    anteriores: { ...ant, res: ordenarPorCercania(ant.res, qt), porCurp: false }
-  }, qt.length >= 2 ? { q: raw } : null);
+  iniciarBusqueda({ titulo: normNombre(raw) }, qt.length >= 2 ? { q: raw } : null, { q: raw });
 }
 
-// Búsqueda desde escáner (o CURP escrita): CURP en operativos anteriores
-// + nombre del código de barras en los nominales actuales (que no traen CURP)
+// Escáner o CURP escrita: CURP en los nominales con CURP + nombre del código en los que no la traen
 function buscarPorCurp(curp, datosNombre) {
   const c = normCurp(curp);
-  let ant = { nivel: 'curp', res: CURP_INDEX.get(c) || [], porCurp: true };
-  let act = { nivel: null, res: [] };
-  let qt = [];
-  if (datosNombre) {
-    qt = tokensDe([datosNombre.nombre, datosNombre.apPat, datosNombre.apMat].join(' '));
-    act = buscarNombreEn(complementoDatos, qt);
-    act.res = ordenarPorCercania(act.res, qt);
-    // Si la CURP no está (CURP mal capturada en el padrón), intentar por nombre exacto
-    if (!ant.res.length && qt.length >= 2) {
-      const porNombre = buscarNombreEn(nominalDatos, qt);
-      if (porNombre.nivel === 'exacta') ant = { nivel: 'curpDistinta', res: ordenarPorCercania(porNombre.res, qt), porCurp: false };
-    }
-  }
   const nombreLeido = datosNombre ? [datosNombre.nombre, datosNombre.apPat, datosNombre.apMat].join(' ').trim() : '';
-  iniciarBusqueda({ titulo: c, nombreLeido, actuales: act, anteriores: ant }, { curp: c, nombre: nombreLeido });
+  iniciarBusqueda({ titulo: c, nombreLeido }, { curp: c, nombre: nombreLeido }, { curp: c, nombre: nombreLeido });
 }
 
 // 04-dic: muestra de inmediato lo local y agrega lo de la hoja del operativo cuando responde
 let BUSQ_ID = 0, BUSQ_ACTUAL = null;
-function iniciarBusqueda(ctx, datosLinea){
+function iniciarBusqueda(ctx, datosLinea, datosHist){
   const id = ++BUSQ_ID;
+  ctx.actuales = { res: [] }; ctx.anteriores = { res: [] };
+  ctx.hist = claveHist() ? 'cargando' : 'sinClave';
+  if (claveHist()) llamarFuente(FUENTE_HIST, Object.assign({ accion: 'buscar' }, datosHist)).then(j => {
+    if (id !== BUSQ_ID) return;
+    if (j.ok) { ctx.hist = 'ok'; ctx.actuales = j.actuales || { res: [] }; ctx.anteriores = j.anteriores || { res: [] }; }
+    else { ctx.hist = j.error === 'CLAVE_HISTORIAL' ? 'sinClave' : 'error'; ctx.histError = j.error; }
+    mostrarResultados(ctx);
+  });
   ctx.linea = FUENTES_EN_LINEA.map(f => ({ f, estado: !datosLinea ? 'corto' : claveHist() ? 'cargando' : 'sinClave', res: [] }));
   BUSQ_ACTUAL = ctx;
   mostrarResultados(ctx);
@@ -904,7 +790,7 @@ function tarjetaRegistro(reg, extraNivel) {
 }
 
 function bloque(titulo, grupo, vacio) {
-  const n = grupo.res.length;
+  const n = grupo.total != null ? grupo.total : grupo.res.length;
   let h = `<div style="margin:14px 0 6px;font-weight:800;font-size:.9rem">${titulo} <span style="font-weight:600;opacity:.7">(${n})</span></div>`;
   if (!n) return h + `<p style="font-size:.85rem;opacity:.75">${vacio}</p>`;
   const aviso = AVISO_NIVEL[grupo.nivel] || '';
@@ -954,9 +840,12 @@ function bloqueLinea(L){
   return h + L.res.map(tarjetaLinea).join('');
 }
 
-function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea }) {
+function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea, hist, histError }) {
   linea = linea || [];
-  const lineaCargando = linea.some(L => L.estado === 'cargando');
+  const lineaCargando = linea.some(L => L.estado === 'cargando') || hist === 'cargando';
+  const avisoHist = hist === 'error' ? `<p class="aviso-amarillo">⚠️ No se pudo consultar los nominales de procesos anteriores ${histError === 'TIEMPO' || histError === 'RED' ? '(sin señal o la hoja tardó)' : '(' + esc(histError) + ')'}. Cierra y vuelve a buscar.</p>`
+    : hist === 'sinClave' ? '<p class="aviso-amarillo">🔑 Falta la clave de consulta: escríbela en el recuadro verde de arriba y vuelve a buscar.</p>' : '';
+  const cargHist = hist === 'cargando' ? '<p class="linea-cargando">Consultando los nominales de procesos anteriores…</p>' : '';
   const totalLinea = linea.reduce((a, L) => a + L.res.length, 0);
   // Si el operativo en línea lo encontró por CURP, las coincidencias débiles por nombre de los CSV solo confunden
   if (linea.some(L => L.res.some(r => r.motivo === 'CURP'))) {
@@ -976,7 +865,7 @@ function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea })
     document.getElementById('modal-title').textContent = 'BUSCANDO…';
     document.getElementById('modal-body').innerHTML = `<p>Búsqueda: <strong>${esc(titulo)}</strong></p>
        ${nombreLeido ? `<p>Nombre leído del código: <strong>${esc(nombreLeido)}</strong></p>` : ''}
-       <p style="margin:8px 0;font-size:.85rem;opacity:.8">No aparece en los nominales guardados; falta la respuesta del operativo en línea.</p>` + linea.map(bloqueLinea).join('');
+       ${cargHist}` + linea.map(bloqueLinea).join('');
     document.getElementById('modal-bg').style.display = 'flex';
     return;
   }
@@ -986,7 +875,7 @@ function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea })
     document.getElementById('modal-body').innerHTML =
       `<p>Búsqueda: <strong>${esc(titulo)}</strong></p>
        ${nombreLeido ? `<p>Nombre leído del código: <strong>${esc(nombreLeido)}</strong></p>` : ''}
-       <p style="margin-top:8px">No aparece en los nominales actuales, en los operativos anteriores${linea.length ? ' ni en ' + linea.map(L => esc(L.f.nombre)).join(', ') + (linea.some(L => L.estado !== 'ok') ? ' <em>(esa consulta no se completó)</em>' : '') : ''}.</p>
+       ${avisoHist}<p style="margin-top:8px">No aparece en los nominales actuales, en los operativos anteriores${linea.length ? ' ni en ' + linea.map(L => esc(L.f.nombre)).join(', ') + (linea.some(L => L.estado !== 'ok') ? ' <em>(esa consulta no se completó)</em>' : '') : ''}.</p>
        <p style="font-size:.8rem;opacity:.8;margin-top:8px">Sugerencia: intenta solo con los apellidos y el primer nombre.</p>`;
     document.getElementById('modal-bg').style.display = 'flex';
     return;
@@ -996,9 +885,10 @@ function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea })
   let html = `<p>Búsqueda: <strong>${esc(titulo)}</strong></p>`;
   if (nombreLeido) html += `<p>Nombre leído del código: <strong>${esc(nombreLeido)}</strong></p>`;
   html += linea.map(bloqueLinea).join('');
-  html += bloque('📋 Nominal actual — tarjeta por entregar', actuales, 'No aparece en los nominales actuales (May-Jun / Agosto 2026).');
+  html += avisoHist + cargHist;
+  if (hist === 'ok') html += bloque('📋 Nominal actual — tarjeta por entregar', actuales, 'No aparece en los nominales actuales (May-Jun / Agosto 2026).');
   const tituloAnt = anteriores.porCurp ? '📚 Operativos anteriores — por CURP' : '📚 Operativos anteriores — por nombre';
-  html += bloque(tituloAnt, anteriores, 'Sin registros en operativos anteriores.');
+  if (hist === 'ok') html += bloque(tituloAnt, anteriores, 'Sin registros en operativos anteriores.');
   document.getElementById('modal-body').innerHTML = html;
   document.getElementById('modal-bg').style.display = 'flex';
 }
