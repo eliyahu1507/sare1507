@@ -638,7 +638,7 @@ async function cargarPadrones() {
   btnStart.disabled = false; btnStart.style.opacity = '1'; btnStart.textContent = 'Iniciar Cámara';
   if (!claveHist()) { loader.style.display = 'block'; loader.textContent = '🔑 Escribe la clave de consulta (recuadro verde) para consultar los nominales.'; return; }
   loader.style.display = 'block'; loader.style.background = ''; loader.style.color = ''; loader.textContent = 'Conectando con los nominales…';
-  const j = await llamarFuente(FUENTE_HIST, { accion: 'resumen' }, 40000);
+  const j = await llamarFuente(FUENTE_HIST, { accion: 'resumen', calentar: 1 }, 90000);   // deja listo el índice para la primera búsqueda
   if (!j.ok) {
     loader.style.background = '#fff3e0'; loader.style.color = '#b45309';
     loader.textContent = j.error === 'CLAVE_HISTORIAL' ? '⚠️ La clave de consulta no es correcta: escríbela de nuevo en el recuadro verde.'
@@ -685,10 +685,10 @@ let BUSQ_ID = 0, BUSQ_ACTUAL = null;
 function iniciarBusqueda(ctx, datosLinea, datosHist){
   const id = ++BUSQ_ID;
   ctx.actuales = { res: [] }; ctx.anteriores = { res: [] };
-  ctx.hist = claveHist() ? 'cargando' : 'sinClave';
+  ctx.hist = claveHist() ? 'cargando' : 'sinClave'; const t0 = Date.now();
   if (claveHist()) llamarFuente(FUENTE_HIST, Object.assign({ accion: 'buscar' }, datosHist)).then(j => {
     if (id !== BUSQ_ID) return;
-    if (j.ok) { ctx.hist = 'ok'; ctx.actuales = j.actuales || { res: [] }; ctx.anteriores = j.anteriores || { res: [] }; }
+    if (j.ok) { ctx.hist = 'ok'; ctx.actuales = j.actuales || { res: [] }; ctx.anteriores = j.anteriores || { res: [] }; ctx.ms = j.ms; ctx.t = Date.now() - t0; }
     else { ctx.hist = j.error === 'CLAVE_HISTORIAL' ? 'sinClave' : 'error'; ctx.histError = j.error; }
     mostrarResultados(ctx);
   });
@@ -840,7 +840,7 @@ function bloqueLinea(L){
   return h + L.res.map(tarjetaLinea).join('');
 }
 
-function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea, hist, histError }) {
+function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea, hist, histError, ms, t }) {
   linea = linea || [];
   const lineaCargando = linea.some(L => L.estado === 'cargando') || hist === 'cargando';
   const avisoHist = hist === 'error' ? `<p class="aviso-amarillo">⚠️ No se pudo consultar los nominales de procesos anteriores ${histError === 'TIEMPO' || histError === 'RED' ? '(sin señal o la hoja tardó)' : '(' + esc(histError) + ')'}. Cierra y vuelve a buscar.</p>`
@@ -889,6 +889,7 @@ function mostrarResultados({ titulo, nombreLeido, actuales, anteriores, linea, h
   if (hist === 'ok') html += bloque('📋 Nominal actual — tarjeta por entregar', actuales, 'No aparece en los nominales actuales (May-Jun / Agosto 2026).');
   const tituloAnt = anteriores.porCurp ? '📚 Operativos anteriores — por CURP' : '📚 Operativos anteriores — por nombre';
   if (hist === 'ok') html += bloque(tituloAnt, anteriores, 'Sin registros en operativos anteriores.');
+  if (hist === 'ok' && t) html += `<p style="font-size:.7rem;opacity:.55;margin-top:10px;text-align:right">⏱ ${(t / 1000).toFixed(1)} s${ms ? ' · hoja ' + ((ms.buscar + ms.leer) / 1000).toFixed(1) + ' s (' + esc(ms.fuente) + ')' : ''}</p>`;
   document.getElementById('modal-body').innerHTML = html;
   document.getElementById('modal-bg').style.display = 'flex';
 }
