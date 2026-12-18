@@ -759,7 +759,7 @@ let feedbackTimer = null;
 // Lógica de cajas
 // ⚙️ SOBRES POR CAJA — 700 en operativo real. 30 = MODO PRUEBA (demo en oficina).
 const TARJETAS_POR_CAJA = 700;
-const APP_VERSION = '18-dic-26 A';
+const APP_VERSION = '19-dic-26 A';
 let totalCajas = 0;          // 0 = no configurado
 let tarjetasUltimaCaja = 0;  // (ya no se usa; se conserva por compatibilidad)
 let cajasEstado = {};        // { numCaja: 'completa' | 'parcial' }
@@ -1811,6 +1811,9 @@ function cerrarSesionYSalir(){
 //    mismo número se leyó igual 3 veces (otra remesa de verdad).
 //  • En los primeros sobres de una caja se compara contra las remesas conocidas.
 const PREFIJOS_BASE = ['55150730', '52619607', '52619609'];   // 18-dic-26: remesas BB26628/BB26630 (básica), BM y BJ
+// 19-dic-26: las cajas de BÁSICA vienen MEZCLADAS (primaria 526196093 y secundaria 526196097 en la misma caja).
+// Estos inicios de 9 dígitos son de la nominal del operativo: se aceptan a la primera aunque la caja tenga otro.
+const INICIOS_OPERATIVO = ['526196093', '526196095', '526196096', '526196097'];
 let _prefijoAceptado = '', _prefijoPend = '', _intentosPrefijo = {};
 function prefijoCaja(nc){
   const c = {};
@@ -1829,7 +1832,7 @@ function guardarPrefijo(p){
 // null = inicio normal · {ref, enCaja} = revisar
 function revisarInicio(c){
   const pc = prefijoCaja(cajaActual);
-  if (pc) return String(c).slice(0, 9) === pc ? null : { ref: pc, enCaja: true };
+  if (pc) return (String(c).slice(0, 9) === pc || INICIOS_OPERATIVO.includes(String(c).slice(0, 9))) ? null : { ref: pc, enCaja: true };
   const con = prefijosConocidos();
   return con.has(String(c).slice(0, 8)) ? null : { ref: [...con][0] || '', enCaja: false };
 }
