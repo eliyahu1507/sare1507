@@ -759,7 +759,7 @@ let feedbackTimer = null;
 // Lógica de cajas
 // ⚙️ SOBRES POR CAJA — 700 en operativo real. 30 = MODO PRUEBA (demo en oficina).
 const TARJETAS_POR_CAJA = 700;
-const APP_VERSION = '07-nov-26 A';
+const APP_VERSION = '18-dic-26 A';
 let totalCajas = 0;          // 0 = no configurado
 let tarjetasUltimaCaja = 0;  // (ya no se usa; se conserva por compatibilidad)
 let cajasEstado = {};        // { numCaja: 'completa' | 'parcial' }
@@ -1810,7 +1810,7 @@ function cerrarSesionYSalir(){
 //  • Si la caja ya tiene 3 o más sobres, un inicio distinto se detiene; solo se puede contar si el
 //    mismo número se leyó igual 3 veces (otra remesa de verdad).
 //  • En los primeros sobres de una caja se compara contra las remesas conocidas.
-const PREFIJOS_BASE = ['55150730', '52619607'];
+const PREFIJOS_BASE = ['55150730', '52619607', '52619609'];   // 18-dic-26: remesas BB26628/BB26630 (básica), BM y BJ
 let _prefijoAceptado = '', _prefijoPend = '', _intentosPrefijo = {};
 function prefijoCaja(nc){
   const c = {};
